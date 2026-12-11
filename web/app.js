@@ -98,6 +98,13 @@ function renderLines() {
   headline();
 }
 
+// after a Done or an Undo, IRIS BI rebuilds the cube behind the KPI tile in the background: read the tiles until it is done
+async function settleTiles() {
+  for (let i = 0; i < 12; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    try { const d = await get(API + "/dashboard", 20000); if (!d.building) { render(d); return; } } catch {}
+  }
+}
 $("#lines").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.more) { expanded.add(b.dataset.more); renderLines(); return; }
@@ -114,7 +121,7 @@ $("#lines").addEventListener("click", async e => {
       const r = await fetch(`${API}/lines/${encodeURIComponent(b.dataset.undo)}/undo`, {method: "POST"});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       toast(j.message); await loadLive();
-      setTimeout(() => get(API + "/dashboard", 20000).then(render).catch(() => {}), 2500);
+      settleTiles();
     } catch (err) { b.disabled = false; b.textContent = "Undo"; toast("Couldn't undo it: " + err.message + ". Try again."); }
     return;
   }
@@ -129,7 +136,7 @@ $("#lines").addEventListener("click", async e => {
       toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${j.note}${note ? ". " + note : ""}.`);
       await loadLive();
       // the IRIS BI cube behind the KPI tile rebuilds in the background: read the tiles once more when it is done
-      setTimeout(() => get(API + "/dashboard", 20000).then(render).catch(() => {}), 2500);
+      settleTiles();
     } catch (err) { b.disabled = false; b.textContent = "Done"; toast("Couldn't close it: " + err.message + ". Try again."); }
   }
 });

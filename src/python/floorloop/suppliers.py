@@ -2,7 +2,7 @@
 A truck is late when it is still on the road and the supplier's own ETA is after the delivery date it committed to.
 Call a supplier when one of its late trucks carries a part the DC is short of (shippable stock below what store
 orders need in the next 7 days), or when two or more of its trucks are late. Trucks whose ETA passed with no arrival
-in SCO are counted apart: check receiving before blaming the supplier. Backup: the supplier with the lowest late share since 20 Nov (every supplier
+in SCO are counted apart: check receiving before blaming the supplier. Backup: the supplier with the lowest late share since 20 Nov that is not on today's call list itself (every supplier
 ships every part in CrunchCo's data). Stored in FloorLoop_Data.SupplierCall; the KPI FloorLoopSuppliersToCall
 raises one SCO Issue per supplier to call."""
 import collections, datetime as dt, statistics, iris
@@ -81,12 +81,14 @@ def assess():
         late[s["supplierId"]].append({"shipment": s["uid"], "eta": eta, "committed": com, "daysLate": days, "overdue": False,
             "cargo": cargo, "value": sum(money.value(p, q) for p, q in cargo), "short": [p for p, _ in cargo if p in short]})
     best = sorted(rel.items(), key=lambda kv: kv[1][0])
+    oncall = lambda k: len(late.get(k, [])) >= 2 or any(t["short"] for t in late.get(k, []))
     out = []
     for sup, trucks in late.items():
         trucks.sort(key=lambda t: (-len(t["short"]), -t["daysLate"], -t["value"]))
         shortParts = sorted({p for t in trucks for p in t["short"]})
         atStake = sum(t["value"] for t in trucks) + sum(short[p]["value"] for p in shortParts)
-        backup = next((k for k, _ in best if k != sup), None)
+        # the backup is the most reliable supplier that is not itself on today's call list (late with a short part, or 2+ late trucks)
+        backup = next((k for k, _ in best if k != sup and not oncall(k)), None) or next((k for k, _ in best if k != sup), None)
         share, n, med = rel.get(sup, (0, 0, 0))
         out.append({"supplierId": sup, "supplierName": names.get(sup, sup), "trucks": trucks, "lateTrucks": len(trucks),
                     "lateUnits": sum(q for t in trucks for _, q in t["cargo"]), "lateValue": round(sum(t["value"] for t in trucks), 2),
@@ -120,7 +122,7 @@ def detail(o, short, pnames):
             "%s (%s, due %s)" % (x["shipment"][:4].upper(), _cargo(x["cargo"], pnames, 1), _day(x["eta"])) for x in t[1:])))
     if o["overdue"]:
         bits.append("%d more of their trucks passed their ETA with no arrival in SCO: check receiving first." % o["overdue"])
-    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, %s is the most reliable backup (%d%% late, %d days door to door; every supplier in CrunchCo's data ships every part)." % (
+    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, %s is the most reliable backup not running late itself (%d%% late, %d days door to door; every supplier in CrunchCo's data ships every part)." % (
         round(100 * o["lateShare"]), o["deliveries"], o["backupName"], round(100 * (o["backupShare"] or 0)), round(o["backupDays"] or 0)))
     return " ".join(bits)
 

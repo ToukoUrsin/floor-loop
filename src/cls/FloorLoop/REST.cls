@@ -12,6 +12,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
 <Routes>
 <Route Url="/fefo/:item" Method="GET" Call="FEFO"/>
+<Route Url="/fefo" Method="GET" Call="FEFONoItem"/>
+<Route Url="/fefo/" Method="GET" Call="FEFONoItem"/>
 <Route Url="/lot" Method="GET" Call="LotQ"/>
 <Route Url="/lot/" Method="GET" Call="LotQ"/>
 <Route Url="/lot/:code" Method="GET" Call="Lot"/>
@@ -48,6 +50,15 @@ ClassMethod Host() As %String
 }
 
 /// GET /fefo/:item?site=LOC-WARE-001&days=21  (task 2)
+ClassMethod FEFONoItem() As %Status
+{
+	set item = $get(%request.Data("item",1))
+	quit:item'="" ..FEFO(item)
+	set %response.Status = "400 Bad Request"
+	write {"error":"no item", "message":"Name the item: /fefo/PART003, /fefo/butter cookies or a GTIN, with ?days=21 if you like."}.%ToJSON()
+	quit $$$OK
+}
+
 ClassMethod FEFO(item As %String) As %Status
 {
 	set site = $get(%request.Data("site",1), "LOC-WARE-001")
@@ -170,8 +181,22 @@ ClassMethod LinesCached(host As %String) As %String
 /// Rebuild one cube after a Done, then drop the cached KPI values so the next read has the new count.
 ClassMethod BuildCube(cube As %String)
 {
-	do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
-	kill ^FloorLoop("dashCache")
+	set ^FloorLoop("building", cube) = ..Now()
+	try { do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) } catch {}
+	kill ^FloorLoop("building", cube), ^FloorLoop("dashCache")
+}
+
+ClassMethod Now() As %Integer
+{
+	quit $piece($horolog, ",", 1) * 86400 + $piece($horolog, ",", 2)
+}
+
+/// A cube behind a KPI is being rebuilt (for at most two minutes): its KPI reads 0 until it is done.
+ClassMethod Building() As %Boolean
+{
+	set c = "", now = ..Now(), on = 0
+	for { set c = $order(^FloorLoop("building", c), 1, t)  quit:c=""  if now - t < 120 { set on = 1 } else { kill ^FloorLoop("building", c) } }
+	quit on
 }
 
 ClassMethod WarmLines(host As %String)
@@ -279,6 +304,7 @@ ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note A
 	}
 	// the IRIS BI cube catches up in its own process, so the floor never waits for it
 	if 'closed && ..WasDone(key) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
+	set ^FloorLoop("building", res.cube) = ..Now()
 	job ##class(FloorLoop.REST).BuildCube(res.cube)
 	// the list changes in this one line only: patch the cached list, so the next page load needs no rebuild
 	if 'left { do ..PatchDone(host, key, fpBefore, {"note":(comment), "user":(user), "closed":(at), "open":0, "total":(total)}) }
@@ -343,6 +369,8 @@ ClassMethod DashboardJSON() As %String
 	// the KPI values only change when an Issue does or the hourly run reruns, so keep the last answer until then
 	set fp = ..Fingerprint()
 	if (fp = $get(^FloorLoop("dashCache", "fp"))) && ($get(^FloorLoop("dashCache", "json")) '= "") quit ^FloorLoop("dashCache", "json")
+	// while a cube rebuilds after a Done, its KPI would read 0: answer with the last values and say so (the page asks again)
+	if ..Building() && ($get(^FloorLoop("dashCache", "json")) '= "") { set o = {}.%FromJSON(^FloorLoop("dashCache", "json"))  do o.%Set("building", 1, "boolean")  quit o.%ToJSON() }
 	set out = {}
 	for name = "FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopLateToShip","FloorLoopRevenue" {
 		do out.%Set(name, ..KpiValue(name, $case(name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"")))

@@ -62,7 +62,10 @@ def sheet(host):
              ("Lots that must not ship", _kpi("FloorLoopLotsToPull")), ("Damp spells ahead", _kpi("FloorLoopDampAir")),
              ("Trucks to keep wrapped", _kpi("FloorLoopTrucksToHold"))]
     y = pdf.get_y() + 3; x = 14; w = (210 - 28 - 4 * 3) / 5
+    one = {"Suppliers to call": "Supplier to call", "Store orders at risk": "Store order at risk", "Lots that must not ship": "Lot that must not ship",
+           "Damp spells ahead": "Damp spell ahead", "Trucks to keep wrapped": "Truck to keep wrapped"}
     for label, val in tiles:
+        if str(val) == "1": label = one.get(label, label)
         pdf.set_draw_color(*RULE); pdf.rect(x, y, w, 16)
         pdf.set_xy(x + 3, y + 2); pdf.set_font("Helvetica", "B", 14); pdf.set_text_color(*INK); pdf.cell(w - 6, 7, str(val if val != "" else "-"))
         pdf.set_xy(x + 3, y + 9); pdf.set_font("Helvetica", "", 7.5); pdf.set_text_color(*MUTED); pdf.cell(w - 6, 5, label)
