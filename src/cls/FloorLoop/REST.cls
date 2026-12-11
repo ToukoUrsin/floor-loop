@@ -17,6 +17,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/lot/:code" Method="GET" Call="Lot"/>
 <Route Url="/lot/(.+)" Method="GET" Call="Lot"/>
 <Route Url="/lines" Method="GET" Call="Lines"/>
+<Route Url="/lines/:key" Method="GET" Call="Line"/>
 <Route Url="/lines/:key/done" Method="POST" Call="Done"/>
 <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
 <Route Url="/kpi/:name" Method="GET" Call="KPI"/>
@@ -73,6 +74,11 @@ ClassMethod LotQ() As %Status
 ClassMethod Lot(code As %String) As %Status
 {
 	set t0 = $zhorolog
+	set site = $get(%request.Data("site",1))
+	if site '= "" {
+		&sql(SELECT COUNT(*) INTO :n FROM SC_Data.ProductInventory WHERE siteLocationId = :site)
+		if 'n { set %response.Status = "404 Not Found"  write {"found":false, "error":"unknown site", "site":(site), "message":("Floor Loop has no stock at "_site_". It covers LOC-WARE-001, CrunchCo's DC in Harrisburg PA.")}.%ToJSON()  quit $$$OK }
+	}
 	if $zstrip(code,"<>W") = "" { set %response.Status = "400 Bad Request"  write {"found":false, "code":"", "message":"Type the lot code: the 8 characters after LOT on the label, e.g. 1c9129bd."}.%ToJSON()  quit $$$OK }
 	set v = ##class(FloorLoop.FEFO).Verdict(code, $get(%request.Data("gtin",1)))
 	set v.ms = $fnumber(($zhorolog - t0) * 1000, "", 2)
@@ -80,6 +86,24 @@ ClassMethod Lot(code As %String) As %Status
 	if 'v.found set %response.Status = "404 Not Found"
 	write v.%ToJSON()
 	quit $$$OK
+}
+
+/// GET /lines/:key : one open line, or why it is not open (done already, or no such line)
+ClassMethod Line(key As %String) As %Status
+{
+	set all = {}.%FromJSON(..LinesJSON(..Host())), it = all.lines.%GetIterator()
+	while it.%GetNext(.i, .l) { if l.key = key { write l.%ToJSON()  quit } }
+	quit:$isobject($get(l))&&(l.key=key) $$$OK
+	if ..WasDone(key) { write {"key":(key), "done":true, "message":"Someone marked it done and its SCO Issue is closed. Nothing more to do here."}.%ToJSON()  quit $$$OK }
+	set %response.Status = "404 Not Found"
+	write {"key":(key), "error":"no line", "message":("No line "_key_" on Monday's list. Check the QR code, or open the list on the main page.")}.%ToJSON()
+	quit $$$OK
+}
+
+ClassMethod WasDone(key As %String) As %Boolean
+{
+	&sql(SELECT COUNT(*) INTO :n FROM FloorLoop_Data.Scan WHERE kind = 'line' AND code = :key AND result %STARTSWITH 'closed')
+	quit +$get(n)
 }
 
 ClassMethod Lines() As %Status
@@ -103,7 +127,10 @@ ClassMethod Done(key As %String) As %Status
 	set:'$isobject(body) body = {}
 	set by = $extract($select(body.by'="":body.by, 1:"floor"), 1, 60)
 	set res = {}.%FromJSON(..DoneJSON(key, by))
-	if res.error'="" { set %response.Status = "404 Not Found"  write res.%ToJSON()  quit $$$OK }
+	if res.error'="" {
+		if ..WasDone(key) { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
+		set %response.Status = "404 Not Found"  write {"error":(res.error), "message":("No line "_key_" on Monday's list. Check the QR code.")}.%ToJSON()  quit $$$OK
+	}
 	set closed = 0, it = res.issues.%GetIterator()
 	while it.%GetNext(.k, .uid) {
 		set id = ""

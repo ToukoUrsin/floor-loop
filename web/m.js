@@ -12,15 +12,17 @@ async function retry(fn) {
   main.innerHTML = "<h1>The server didn't answer</h1><p class='d'>Reload the page to try again.</p>";
 }
 async function line(key) {
-  const l = (await get(API + "/lines")).lines.find(x => x.key === key);
-  if (!l) { main.innerHTML = '<div class="kind">Done</div><h1>This one is already done</h1><p class="d">Someone marked it done and its SCO Issue is closed. Nothing more to do here.</p>'; return; }
+  const l = await get(API + "/lines/" + encodeURIComponent(key));
+  if (l.done) { main.innerHTML = `<div class="kind">Done</div><h1>This one is already done</h1><p class="d">${esc(l.message)}</p>`; return; }
+  if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
   main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1><p class="d">${esc(l.detail)}</p>
     <button class="btn big" id="done">Mark done</button><div class="after" id="after"></div>`;
   document.getElementById("done").onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026";
     try {
       const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone"})});
-      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status);
+      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+      if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
       b.textContent = "Done \u2713"; document.getElementById("after").textContent = `Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} in ${Math.round(j.ms)} ms.`;
     } catch (err) { b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
   };

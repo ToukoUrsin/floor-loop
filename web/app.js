@@ -65,7 +65,8 @@ $("#lines").addEventListener("click", async e => {
     const key = b.dataset.done; b.disabled = true; b.textContent = "Closing\u2026";
     try {
       const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web"})});
-      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status);
+      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+      if (j.already) { done.add(key); renderLines(); toast(j.message); render(await get(API + "/dashboard")); return; }
       done.add(key); renderLines(); toast(`Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"}: ${j.note}`);
       render(await get(API + "/dashboard"));
     } catch (err) { b.disabled = false; b.textContent = "Done"; toast("Couldn't close it: " + err.message + ". Try again."); }
