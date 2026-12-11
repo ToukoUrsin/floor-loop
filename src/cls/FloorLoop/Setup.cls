@@ -308,6 +308,19 @@ ClassMethod Analyse() As %Integer
 		set r = ##class(SC.Core.API.KPI.IssueApiImpl).RunIssueAnalysis(lead, {"processName":(proc)}, .code)
 		set:$get(code)=201 n = n + 1
 	}
+	// SCO moves an analysis that waits on its workflow task from "running custom bp" to "workflow" in its one-minute master
+	// task. Run that check here every 2 s until our runs got there, so the floor sees the options within seconds; it also
+	// covers a demo machine that stopped in the middle of the master task, which leaves that task suspended.
+	lock +^FloorLoop("analysePoll"):0 else  quit n
+	try {
+		for i=1:1:45 {
+			set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = ? AND status IN ('created', 'in progress', 'running custom bp')", proc)
+			quit:'rs.%Next()||'rs.n
+			hang 2
+			do ##class(SC.Core.Tasks.CheckIssueAnalysisStatus).%New().OnTask()
+		}
+	} catch { }
+	lock -^FloorLoop("analysePoll")
 	quit n
 }
 

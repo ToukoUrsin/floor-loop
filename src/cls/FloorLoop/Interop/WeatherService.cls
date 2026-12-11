@@ -14,6 +14,17 @@ Parameter SETTINGS = "Live:Basic";
 /// set once the service has been polled after the production started
 Property Polled As %Boolean [ InitialExpression = 0, Transient ];
 
+/// A machine stopped while SC's one-minute master task ran leaves that task suspended, and then SCO never moves an
+/// issue analysis that waits on a workflow task to "workflow". The demo machine stops when idle, so resume it here.
+Method OnInit() As %Status
+{
+	try {
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM %SYS.Task WHERE NameSpace = ? AND Suspended <> 0", $namespace)
+		while rs.%Next() { do ##class(%SYS.Task).Resume(rs.ID) }
+	} catch { }
+	quit $$$OK
+}
+
 Method OnProcessInput(pInput As %RegisteredObject, Output pOutput As %RegisteredObject) As %Status
 {
 	// FLOORLOOP_SKIP_BOOT_RUN=1 (the one-CPU public demo): the image already holds a finished run, so the first poll after
