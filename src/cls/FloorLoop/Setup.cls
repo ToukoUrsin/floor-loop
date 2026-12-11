@@ -331,7 +331,8 @@ ClassMethod Verify() As %Integer
 	for i=1:1:$length(..#KPIS, ",") {
 		set k = $piece(..#KPIS, ",", i), v = ##class(FloorLoop.REST).KpiValue(k, "")
 		set ok = $isobject(v) && $isobject(v.values) && (v.values.%Size()>0)
-		do ..Check(ok, "SCO Business KPI "_k_$select(ok:" = "_v.values.%Get(0).value, 1:" has no value"), .bad)
+		set dt = $select(ok:v.values.%Get(0).details, 1:"")
+		do ..Check(ok, "SCO Business KPI "_k_$select(ok:" = "_v.values.%Get(0).value_$select($isobject(dt)&&(+dt.baseValue>0):" ("_dt.rawValue_" of "_dt.baseValue_", "_$fnumber(100*dt.rawValue/dt.baseValue, "", 1)_"%; SCO rounds the share up)", 1:""), 1:" has no value"), .bad)
 	}
 	set (w, c, q) = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT status, COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = 'FloorLoop Line Analysis' GROUP BY status")
 	while rs.%Next() { if rs.status = "workflow" { set w = rs.n } elseif rs.status = "completed" { set c = c + rs.n } elseif $listfind($listbuild("created", "in progress", "running custom bp"), rs.status) { set q = q + rs.n } }

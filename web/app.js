@@ -26,7 +26,7 @@ function setStatus(kind, text) { const s = $("#status"); s.className = "status "
 
 function kv(d, name) { const k = d[name]; return k && k.values && k.values.length ? k.values : []; }
 function one(d, name) { const v = kv(d, name); return v.length ? v[0].value : 0; }
-function pooled(d, name) { const v = kv(d, name); let r = 0, b = 0; v.forEach(x => { r += x.details?.rawValue || 0; b += x.details?.baseValue || 0; }); return b ? Math.round(100 * r / b) : null; }
+function pooled(d, name) { const v = kv(d, name); let r = 0, b = 0; v.forEach(x => { r += x.details?.rawValue || 0; b += x.details?.baseValue || 0; }); return b ? (100 * r / b).toFixed(1) : null; }
 
 function headline() {
   const open = k => lines.filter(l => l.kind === k && !l.done);
