@@ -1,0 +1,120 @@
+/// Small helpers used by the Floor Loop cubes (sourceExpression) and the REST API.
+Class FloorLoop.Util
+{
+
+/// The organiser's "today" for the CrunchCo snapshot: 11 Dec 2026 (override with ^FloorLoop("asof")="YYYY-MM-DD").
+ClassMethod AsOf() As %String
+{
+	quit $get(^FloorLoop("asof"), "2026-12-11")
+}
+
+ClassMethod AsOfH() As %Integer
+{
+	quit $zdateh(..AsOf(), 3)
+}
+
+/// Lots must expire more than this many days after today to ship (organiser: "within the next 3 weeks" is too soon).
+ClassMethod ShipWindow() As %Integer
+{
+	quit $get(^FloorLoop("shipWindowDays"), 21)
+}
+
+ClassMethod Delivered(actual As %String) As %String
+{
+	quit $select(actual="":"No", 1:"Yes")
+}
+
+/// Arrived on or before the committed date (same calendar day counts as on time).
+ClassMethod OnTime(committed As %String, actual As %String) As %String
+{
+	if actual="" quit "In transit"
+	if committed="" quit "No commitment"
+	quit $select($piece(actual," ")]$piece(committed," "):"Late", 1:"On time")
+}
+
+ClassMethod DaysLate(committed As %String, actual As %String) As %Double
+{
+	if (actual="")||(committed="") quit ""
+	quit $zdateh($piece(actual," "),3) - $zdateh($piece(committed," "),3)
+}
+
+ClassMethod SupplierName(id As %String) As %String
+{
+	&sql(SELECT name INTO :n FROM SC_Data.Supplier WHERE uid = :id)
+	quit $select(SQLCODE=0:n, 1:id)
+}
+
+ClassMethod CustomerName(id As %String) As %String
+{
+	&sql(SELECT name INTO :n FROM SC_Data.Customer WHERE uid = :id)
+	quit $select(SQLCODE=0:n, 1:id)
+}
+
+ClassMethod ProductName(id As %String) As %String
+{
+	&sql(SELECT name INTO :n FROM SC_Data.Product WHERE uid = :id)
+	quit $select(SQLCODE=0:n, 1:id)
+}
+
+/// Condensation verdict of an inbound truck: HOLD / WATCH / OK, "Done" once the floor confirmed it, "None" if not inbound.
+ClassMethod TruckVerdict(uid As %String) As %String
+{
+	&sql(SELECT verdict, action INTO :v, :a FROM FloorLoop_Data.Truck WHERE shipment = :uid)
+	if SQLCODE quit "None"
+	if a'="" quit "Done"
+	quit v
+}
+
+/// What the plain "RH above 80%" rule says for the same truck at its dock hour.
+ClassMethod TruckRH(uid As %String) As %String
+{
+	&sql(SELECT rhAlarm INTO :r FROM FloorLoop_Data.Truck WHERE shipment = :uid)
+	if SQLCODE quit "None"
+	quit $select(r:"Yes", 1:"No")
+}
+
+/// Expiry band of a lot against today and the 3-week ship window.
+ClassMethod LotBand(expiry As %String, qty As %Double) As %String
+{
+	if +qty<=0 quit "Empty"
+	if expiry="" quit "No expiry"
+	set d = $zdateh($piece(expiry," "),3), t = ..AsOfH()
+	if d<=t quit "Expired"
+	if d<=(t+..ShipWindow()) quit "Within 3 weeks"
+	quit "Shippable"
+}
+
+ClassMethod LotShippable(expiry As %String, qty As %Double) As %String
+{
+	set b = ..LotBand(expiry, qty)
+	quit $select(b="Shippable":"Yes", b="Empty":"Empty", 1:"No")
+}
+
+/// Pull = stock that must not leave the building and has not been pulled yet.
+ClassMethod LotPull(uid As %String, expiry As %String, qty As %Double) As %String
+{
+	set b = ..LotBand(expiry, qty)
+	if (b'="Expired")&&(b'="Within 3 weeks") quit "No"
+	&sql(SELECT action INTO :a FROM FloorLoop_Data.LotAction WHERE lot = :uid)
+	if (SQLCODE=0)&&(a'="") quit "Pulled"
+	quit "Pull"
+}
+
+/// Promise state of a store order: At risk (odds < 30%), Likely, Called (floor confirmed), Not due (outside the next 7 days).
+ClassMethod PromiseState(uid As %String) As %String
+{
+	&sql(SELECT odds, action INTO :o, :a FROM FloorLoop_Data.Promise WHERE salesOrder = :uid)
+	if SQLCODE quit "Not due"
+	if a'="" quit "Called"
+	quit $select(o<$get(^FloorLoop("riskOdds"),0.3):"At risk", 1:"Likely")
+}
+
+/// Late = committed delivery date already passed today and the order is not closed (CLOSED = delivered).
+ClassMethod LateOrder(committedDelivery As %String, status As %String) As %String
+{
+	if committedDelivery="" quit "No commitment"
+	if $zconvert(status,"U")="CLOSED" quit "Delivered"
+	quit $select($zdateh($piece(committedDelivery," "),3)<..AsOfH():"Late", 1:"On track")
+}
+
+}

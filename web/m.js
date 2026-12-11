@@ -1,0 +1,43 @@
+"use strict";
+const API = "/api/floorloop", main = document.getElementById("main");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+const fmtD = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00Z"); return isNaN(d) ? String(s ?? "") : d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", year: d.getUTCFullYear() !== 2026 ? "numeric" : undefined, timeZone: "UTC"}); };
+const fmtN = n => Number(n).toLocaleString("en-US");
+const KIND = {truck: "Truck", lot: "Lots", store: "Call"};
+async function get(p) { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000); try { const r = await fetch(p, {signal: c.signal, cache: "no-store"}); if (!r.ok && r.status !== 404) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
+async function retry(fn) {
+  for (let i = 0; i < 20; i++) {
+    try { return await fn(); } catch { main.innerHTML = '<h1>Waking up the server\u2026</h1><p class="d">After a quiet spell this takes up to a minute. The page carries on by itself.</p>'; await new Promise(r => setTimeout(r, 3000)); }
+  }
+  main.innerHTML = "<h1>The server didn't answer</h1><p class='d'>Reload the page to try again.</p>";
+}
+async function line(key) {
+  const l = (await get(API + "/lines")).lines.find(x => x.key === key);
+  if (!l) { main.innerHTML = '<div class="kind">Done</div><h1>This one is already done</h1><p class="d">Someone marked it done and its SCO Issue is closed. Nothing more to do here.</p>'; return; }
+  main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1><p class="d">${esc(l.detail)}</p>
+    <button class="btn big" id="done">Mark done</button><div class="after" id="after"></div>`;
+  document.getElementById("done").onclick = async e => {
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026";
+    try {
+      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone"})});
+      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.error || r.status);
+      b.textContent = "Done \u2713"; document.getElementById("after").textContent = `Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} in ${Math.round(j.ms)} ms.`;
+    } catch (err) { b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
+  };
+}
+async function lot(code) {
+  const j = await get(API + "/lot/" + encodeURIComponent(code));
+  if (!j.found) { main.innerHTML = `<div class="verdict no"><div class="big">Not found</div><p>No lot ${esc(code)} in stock here.</p></div>`; return; }
+  const ship = j.verdict === "SHIP";
+  main.innerHTML = `<div class="verdict ${ship ? "yes" : "no"}"><div class="big">${ship ? "Ship it" : "Don't ship"}</div>
+    <p><b>${esc(j.itemName)}</b><br>Lot ${esc(j.lot)}, expires ${esc(fmtD(j.expires))} (${j.daysLeft <= 0 ? "expired" : j.daysLeft + " days left"}).</p></div>
+    ${ship ? (j.isFefoPick ? '<p class="d">Oldest lot that can still ship: take this one.</p>' : `<p class="d">It can ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner: take that first.</p>`)
+           : (j.takeInstead ? `<p class="d">Stores need 21 days of shelf life. Take lot <b>${esc(j.takeInstead.lot)}</b> instead: expires ${esc(fmtD(j.takeInstead.expires))}, ${fmtN(j.takeInstead.quantity)} units.</p>` : '<p class="d">No lot of this item can ship.</p>')}`;
+}
+function route() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  if (h.get("l")) retry(() => line(h.get("l")));
+  else if (h.get("lot")) retry(() => lot(h.get("lot")));
+  else location.replace("./");
+}
+addEventListener("hashchange", route); route();

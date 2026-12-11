@@ -1,0 +1,198 @@
+[
+ {
+  "name": "FloorLoopSupplierLate",
+  "label": "Late deliveries by supplier (%)",
+  "description": "Share of delivered supply shipments that arrived after the committed date, per supplier (purchase order commitment).",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 35,
+  "warningThreshold": 40,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopSupplier",
+   "valueType": "percentage",
+   "kpiConditions": [
+    "[OnTime].[H1].[OnTime].&[Late]"
+   ],
+   "baseConditions": [
+    "[Delivered].[H1].[Delivered].&[Yes]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "supplier",
+     "label": "Supplier",
+     "cubeDimension": "[Supplier].[H1].[Supplier]"
+    }
+   ]
+  }
+ },
+ {
+  "name": "FloorLoopTrucksToHold",
+  "label": "Inbound trucks that will sweat",
+  "description": "Floor Loop: cartons on this truck will be colder than the dock dew point; keep the load wrapped",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 3,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopTruck",
+   "valueType": "raw",
+   "kpiConditions": [
+    "[Sweat].[H1].[Sweat].&[HOLD]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "supplier",
+     "label": "Supplier",
+     "cubeDimension": "[Supplier].[H1].[Supplier]"
+    }
+   ]
+  }
+ },
+ {
+  "name": "FloorLoopRHAlarmTrucks",
+  "label": "Inbound trucks the RH>80% rule would flag",
+  "description": "For comparison: in-transit trucks arriving in an hour with outdoor relative humidity above 80%.",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 5,
+  "warningThreshold": 10,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopTruck",
+   "valueType": "raw",
+   "kpiConditions": [
+    "[RHAlarm].[H1].[RHAlarm].&[Yes]"
+   ]
+  }
+ },
+ {
+  "name": "FloorLoopLotsToPull",
+  "label": "Lots that must not ship",
+  "description": "Floor Loop: lot expired or expires within 3 weeks; pull it from the pick face",
+  "type": "DeepSee",
+  "baseObject": "ProductInventory",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 10,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopLot",
+   "valueType": "raw",
+   "kpiConditions": [
+    "[Pull].[H1].[Pull].&[Pull]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "product",
+     "label": "Product",
+     "cubeDimension": "[Product].[H1].[Product]"
+    }
+   ]
+  }
+ },
+ {
+  "name": "FloorLoopExpiringPct",
+  "label": "Inventory that cannot ship (%)",
+  "description": "Units in lots that are expired or expire within 3 weeks, as a share of all units on hand.",
+  "type": "DeepSee",
+  "baseObject": "ProductInventory",
+  "status": "Active",
+  "watchingThreshold": 20,
+  "warningThreshold": 40,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopLot",
+   "valueType": "percentage",
+   "kpiMeasure": "Quantity",
+   "kpiConditions": [
+    "[Shippable].[H1].[Shippable].&[No]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "product",
+     "label": "Product",
+     "cubeDimension": "[Product].[H1].[Product]"
+    }
+   ]
+  }
+ },
+ {
+  "name": "FloorLoopPromisesAtRisk",
+  "label": "Store orders likely to miss their date",
+  "description": "Floor Loop: under 30% odds of arriving by the committed date; call the store",
+  "type": "DeepSee",
+  "baseObject": "SalesOrder",
+  "status": "Active",
+  "watchingThreshold": 5,
+  "warningThreshold": 20,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopPromise",
+   "valueType": "raw",
+   "kpiConditions": [
+    "[Promise].[H1].[Promise].&[At risk]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "customer",
+     "label": "Store",
+     "cubeDimension": "[Customer].[H1].[Customer]"
+    }
+   ]
+  }
+ },
+ {
+  "name": "FloorLoopLateOrders",
+  "label": "Late store orders",
+  "description": "Store orders past their committed delivery date and not delivered.",
+  "type": "DeepSee",
+  "baseObject": "SalesOrder",
+  "status": "Active",
+  "watchingThreshold": 10,
+  "warningThreshold": 50,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopPromise",
+   "valueType": "raw",
+   "kpiConditions": [
+    "[Late].[H1].[Late].&[Late]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "customer",
+     "label": "Store",
+     "cubeDimension": "[Customer].[H1].[Customer]"
+    }
+   ]
+  }
+ },
+ {
+  "name": "FloorLoopRevenue",
+  "label": "Revenue by product",
+  "description": "Value of store order lines by basket.",
+  "type": "DeepSee",
+  "baseObject": "SalesOrderLine",
+  "status": "Active",
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopRevenue",
+   "valueType": "raw",
+   "kpiMeasure": "Revenue",
+   "kpiDimensions": [
+    {
+     "name": "product",
+     "label": "Product",
+     "cubeDimension": "[Product].[H1].[Product]"
+    }
+   ]
+  }
+ }
+]

@@ -1,0 +1,23 @@
+# fly deploy -c fly/fly.toml --image floor-loop-fly   (after building fly/Dockerfile)
+app = "hk-holiday-rush-supply-ch"
+primary_region = "ams"
+swap_size_mb = 512
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [[http_service.checks]]
+    grace_period = "5s"
+    interval = "30s"
+    method = "GET"
+    path = "/floorloop/index.html"
+    timeout = "5s"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "512mb"
+

@@ -1,0 +1,49 @@
+"""Write numbers.json (every number the README, the app and the film quote) and web/snapshot.json (what the app shows
+while a stopped server wakes up), from a running Floor Loop and analysis/promise_backtest.json.
+usage: python3 analysis/make_numbers.py http://localhost:52773"""
+import json, os, sys, urllib.request
+
+BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:52773"
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+get = lambda p: json.load(urllib.request.urlopen(BASE + "/api/floorloop" + p, timeout=60))
+pct = lambda x: round(100 * x, 1)
+
+st = get("/stats")
+dash = get("/dashboard")
+lines = get("/lines")["lines"]
+bt = json.load(open(os.path.join(ROOT, "analysis", "promise_backtest.json")))
+pt, ci = bt["point"], bt["ci95"]
+
+def k1(name):
+    return dash[name]["values"][0]["value"]
+
+numbers = {
+    "asOf": st["asOf"] + " 09:00",
+    "sweat": {"inTransit": st["trucksInTransit"], "hold": st["trucksHold"], "watch": st["trucksWatch"], "rhRule": st["trucksRH80"],
+              "marginMin": round(st["holdMarginMin"], 1), "marginMax": round(st["holdMarginMax"], 1),
+              "weatherHours": st["weatherHours"], "weatherPoints": st["weatherPoints"]},
+    "lots": {"inStock": st["lotsInStock"], "dontShip": k1("FloorLoopLotsToPull"),
+             "items": len([l for l in lines if l["kind"] == "lot"])},
+    "promise": {"due7d": st["ordersDue7d"], "atRisk": st["ordersAtRisk"], "stores": len([l for l in lines if l["kind"] == "store"]),
+                "cases": bt["n"], "missedShare": pct(bt["base_miss_rate"]), "callShare": 20,
+                "with": {"hit": pct(pt["mc"]["miss_prec_top20pct"]), "ci": [pct(x) for x in ci["mc|miss_prec_top20pct"]],
+                         "auc": round(pt["mc"]["auc"], 3), "aucCi": [round(x, 3) for x in ci["mc|auc"]]},
+                "without": {"hit": pct(pt["rule_slack"]["miss_prec_top20pct"]), "ci": [pct(x) for x in ci["rule_slack|miss_prec_top20pct"]],
+                            "auc": round(pt["rule_slack"]["auc"], 3), "rule": "days of slack to the committed date"},
+                "overdue": {"hit": pct(pt["rule_overdue"]["miss_prec_top20pct"])},
+                "unshipped": {"hit": pct(pt["rule_unshipped"]["miss_prec_top20pct"])},
+                "gain": {"points": round(pct(pt["mc"]["miss_prec_top20pct"]) - pct(pt["rule_slack"]["miss_prec_top20pct"]), 1),
+                         "ci": [pct(x) for x in ci["diff_mc_minus_rule_slack|miss_prec_top20pct"]]}},
+    "kpis": {k: v["values"] for k, v in dash.items() if isinstance(v, dict) and "values" in v},
+    "issuesOpen": st["openIssues"],
+    "listLines": len(lines),
+}
+for p in (os.path.join(ROOT, "numbers.json"), os.path.join(ROOT, "web", "numbers.json")):
+    json.dump(numbers, open(p, "w"), indent=1)
+
+snap = {"at": numbers["asOf"], "dashboard": dash, "lines": lines, "lots": {}}
+for code in st["lotCodes"]:
+    snap["lots"][code] = get("/lot/" + code)
+json.dump(snap, open(os.path.join(ROOT, "web", "snapshot.json"), "w"))
+print(json.dumps({k: numbers[k] for k in ("sweat", "lots", "listLines")}))
+print("promise", numbers["promise"]["with"], numbers["promise"]["without"], numbers["promise"]["gain"])

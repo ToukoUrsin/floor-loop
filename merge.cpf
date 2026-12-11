@@ -1,0 +1,5 @@
+[config]
+globals=0,0,48,0,0,0
+routines=24
+gmheap=37568
+locksiz=8388608

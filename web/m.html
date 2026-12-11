@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floor Loop</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='8' y='8' width='16' height='16' rx='3' fill='%23f2b630'/%3E%3C/svg%3E">
+<link rel="preload" href="fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css?v=5">
+<style>
+  .m{max-width:460px;margin:0 auto;padding:0 var(--pad) 40px;min-height:100vh;display:flex;flex-direction:column}
+  .m main{flex:1;padding-top:28px}
+  .m .kind{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+  .m .kind.truck{color:var(--hold)}
+  .m h1{margin:6px 0 12px;font-size:28px}
+  .m .d{font-size:16px;color:var(--ink-2);margin:0 0 24px}
+  .m .verdict{display:block;margin:0 0 20px;padding:22px 20px;border-radius:16px}
+  .m .verdict .big{font-size:44px;letter-spacing:-.03em}
+  .m .verdict p{font-size:16px}
+  .m .after{margin-top:16px;font-size:15px;color:var(--ok);font-weight:600;min-height:1.5em}
+  .m .back{font-size:14px;color:var(--muted)}
+</style>
+</head>
+<body>
+<div class="m">
+  <header class="top"><a class="brand" href="./"><b></b>Floor Loop</a><span class="where" id="where">CrunchCo DC</span></header>
+  <main id="main" aria-live="polite"><div class="skel" style="height:34px;width:70%;margin-bottom:14px"></div><div class="skel" style="height:90px"></div></main>
+  <a class="back" href="./">Open the whole list</a>
+</div>
+<script src="m.js?v=5"></script>
+</body>
+</html>

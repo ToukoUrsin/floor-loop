@@ -1,0 +1,27 @@
+# docker compose up -d --build
+#   app:    http://localhost:52773/floorloop/index.html
+#   portal: http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC  (superuser / SYS)
+# The webgateway part follows intersystems-community/sco-community-setup-example.
+services:
+  iris:
+    build: .
+    image: floor-loop
+    hostname: iris
+    command: --check-caps false
+    ports:
+      - 1972:1972
+  webgateway:
+    image: containers.intersystems.com/intersystems/webgateway:2026.1
+    init: true
+    hostname: webgateway
+    depends_on: [iris]
+    ports:
+      - 52773:80
+    environment:
+      - ISC_DATA_DIRECTORY=/webgateway-shared/durable
+      - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf
+      - ISC_CSP_INI_FILE=/webgateway-shared/CSP.ini
+    volumes:
+      - type: bind
+        source: ./webgateway
+        target: /webgateway-shared

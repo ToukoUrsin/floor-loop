@@ -1,0 +1,6 @@
+zn "SC"
+set sc = $system.OBJ.LoadDir("/home/irisowner/floorloop/src/cls", "ck", .err, 1)
+if 'sc { write !, "COMPILE FAILED: ", $system.Status.GetErrorText(sc), !  do $system.Process.Terminate($job, 1) }
+set sc = ##class(FloorLoop.Setup).Run(0, 0)
+if 'sc { write !, "SETUP FAILED: ", $system.Status.GetErrorText(sc), !  do $system.Process.Terminate($job, 1) }
+halt

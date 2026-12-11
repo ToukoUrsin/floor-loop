@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Export generator="Cache" version="25">
+  <Document name="floor-loop.ZPM">
+    <Module>
+      <Name>floor-loop</Name>
+      <Version>1.0.0</Version>
+      <Description>Monday's list for a warehouse floor on InterSystems Supply Chain Orchestrator: SCO Business KPIs raise one Issue per truck that will sweat, lot that must not ship and store to call; the floor closes them from a phone.</Description>
+      <Keywords>supply chain orchestrator,SCO,KPI,issue management,FEFO,GS1,embedded python</Keywords>
+      <Author>
+        <Person>Touko Ursin</Person>
+        <License>MIT</License>
+      </Author>
+      <Packaging>module</Packaging>
+      <SystemRequirements Interoperability="enabled"/>
+      <SourcesRoot>src/cls</SourcesRoot>
+      <Resource Name="FloorLoop.PKG"/>
+      <FileCopy Name="src/python/floorloop/" Target="${mgrdir}python/floorloop/"/>
+      <FileCopy Name="data/" Target="${mgrdir}floorloop/data/"/>
+      <FileCopy Name="web/" Target="${mgrdir}floorloop/web/"/>
+      <Invoke Class="FloorLoop.Setup" Method="Install" Phase="Activate" When="After" CheckStatus="true">
+        <Arg>${mgrdir}floorloop</Arg>
+      </Invoke>
+    </Module>
+  </Document>
+</Export>

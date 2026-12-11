@@ -1,0 +1,5 @@
+.git
+analysis/dataset
+webgateway/durable
+video
+**/__pycache__

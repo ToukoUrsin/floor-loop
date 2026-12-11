@@ -1,0 +1,11 @@
+/// Planner -> Issue Operation: new truck and promise assessments are in; rebuild cubes and let the KPIs raise Issues.
+Class FloorLoop.Interop.RaiseIssues Extends Ens.Request
+{
+/// counts by verdict, e.g. {"HOLD":3,"WATCH":5,"OK":102}
+Property trucks As %String(MAXLEN = 400);
+Property promises As %String(MAXLEN = 400);
+Storage Default
+{
+<Type>%Storage.Persistent</Type>
+}
+}
