@@ -178,6 +178,8 @@ ClassMethod Done(key As %String) As %Status
 		set:src="" src = ..LinesCached(..Host())
 		set all = {}.%FromJSON(src), it = all.lines.%GetIterator()
 		while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l, key = l.key  quit } }
+		// a key the list has never had is a 404 at once; a fresh list is built only when there is no cache or the line reads done
+		quit:'$isobject(line)&&(src=stale)
 		quit:$isobject(line)&&('line.done||(src'=stale))
 		set line = ""
 	}
