@@ -21,7 +21,7 @@ ENV FLOORLOOP_SKIP_BOOT_RUN=1
 # Wait for the run that starts with the production first: stopping IRIS in the middle of it leaves half-built cubes.
 ARG DEMO_HOST=https://hk-holiday-rush-supply-ch.fly.dev
 RUN iris start IRIS \
- && printf 'set ^FloorLoop("reopenMinutes")=10\nset t0=$zdatetime($ztimestamp,3)_"Z"  for i=1:1:60 { quit:$get(^FloorLoop("lastRun"))]t0  hang 1 }\nwrite "boot run done: ",$get(^FloorLoop("lastRun"))," (",i," s)",!\ndo ##class(FloorLoop.REST).Prewarm("%s")\nwrite ##class(FloorLoop.Setup).JudgeAccess("floorloop",1),!\nhalt\n' "$DEMO_HOST" | iris session IRIS -U SC \
+ && printf 'set ^FloorLoop("reopenMinutes")=10\nset t0=$zdatetime($ztimestamp,3)_"Z"  for i=1:1:60 { quit:$get(^FloorLoop("lastRun"))]t0  hang 1 }\nwrite "boot run done: ",$get(^FloorLoop("lastRun"))," (",i," s)",!\ndo ##class(FloorLoop.REST).Prewarm("%s")\nwrite "analyses ready: ",##class(FloorLoop.Setup).AnalysesReady(240)," s",!\nset x=##class(FloorLoop.REST).LinesCached("%s")\nwrite ##class(FloorLoop.Setup).JudgeAccess("floorloop",1),!\nhalt\n' "$DEMO_HOST" "$DEMO_HOST" | iris session IRIS -U SC \
  && iris stop IRIS quietly
 # the small-machine settings are in iris.cpf now: no merge (a second IRIS start) on every wake
 ENV ISC_CPF_MERGE_FILE=

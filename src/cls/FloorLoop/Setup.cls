@@ -324,6 +324,18 @@ ClassMethod Analyse() As %Integer
 	quit n
 }
 
+/// Waits until no Floor Loop issue analysis is still starting (at most timeout seconds); returns the seconds waited.
+/// The demo image calls it at build time, so a fresh machine starts with every line's options ready.
+ClassMethod AnalysesReady(timeout As %Integer = 180) As %Integer
+{
+	for i=1:1:timeout {
+		hang 1
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = 'FloorLoop Line Analysis' AND status IN ('created', 'in progress', 'running custom bp')")
+		quit:(i>5)&&rs.%Next()&&'rs.n
+	}
+	quit i
+}
+
 /// For reviewers after an install (docker or IPM): one line per check, then "ALL OK" or the count that failed.
 /// do ##class(FloorLoop.Setup).Verify()
 ClassMethod Verify() As %Integer
