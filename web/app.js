@@ -221,13 +221,13 @@ function edgeTrucks(trucks) {
   const m = hold.map(t => +t.m), c1 = x => Number(x).toFixed(1);
   const city = o => String(o || "").split(",")[0];
   const tip = t => `Truck ${String(t.s).slice(0, 4).toUpperCase()} from ${city(t.o)}: cartons ${c1(t.c)} \u00b0C, dock dew point ${c1(t.dew)} \u00b0C${t.v === "HOLD" ? `, keep wrapped ${t.w} h` : +t.rh ? ", humidity alarm, stays dry" : ""}`;
-  const cell = (t, k) => `<i class="t ${k}" title="${esc(tip(t))}"></i>`;
-  $("#edge-trucks").innerHTML = `<h3>Monday: keep <b>${hold.length}</b> trucks wrapped, not ${rhAll}</h3>
+  const cell = (t, k) => `<i class="tk ${k}" title="${esc(tip(t))}"></i>`;
+  $("#edge-trucks").innerHTML = `<h3>Monday: <b>${hold.length}</b> trucks will sweat, not the ${rhAll} a humidity alarm flags</h3>
     <p class="lead">A humidity &gt; 80% alarm flags ${rhAll} of the ${trucks.length} trucks on the road. Water only forms on cartons colder than the dock air's dew point: ${hold.length} trucks${m.length ? `, by ${c1(Math.min(...m))} to ${c1(Math.max(...m))} \u00b0C` : ""}.</p>
     <div class="tgrid" role="img" aria-label="${trucks.length} trucks: ${hold.length} will sweat, ${alarm.length} more set off the humidity alarm but stay dry, ${rest} neither">${hold.map(t => cell(t, "h")).join("")}${alarm.map(t => cell(t, "a")).join("")}${trucks.filter(t => t.v !== "HOLD" && !+t.rh).map(t => cell(t, "o")).join("")}</div>
-    <ul class="leg"><li><i class="t h"></i><b>${hold.length}</b><span>will sweat when opened: Floor Loop raises an SCO Issue for each</span></li>
-    <li><i class="t a"></i><b>${alarm.length}</b><span>more set off the humidity alarm but stay dry</span></li>
-    <li><i class="t"></i><b>${rest}</b><span>neither${missed ? ` (${missed} of the ${hold.length} would sweat without any alarm)` : ""}</span></li></ul>`;
+    <ul class="leg"><li><i class="tk h"></i><b>${hold.length}</b><span>will sweat when opened: Floor Loop raises an SCO Issue for each</span></li>
+    <li><i class="tk a"></i><b>${alarm.length}</b><span>more set off the humidity alarm but stay dry</span></li>
+    <li><i class="tk"></i><b>${rest}</b><span>neither${missed ? ` (${missed} of the ${hold.length} would sweat without any alarm)` : ""}</span></li></ul>`;
 }
 function edgeCalls(n) {
   const p = n.promise, row = (lab, v, ci, us) => `<span class="lab">${lab}</span><span class="bar${us ? " us" : ""}" title="${v}% (95% interval ${ci[0]}\u2013${ci[1]}%)"><i style="width:${v}%"></i><s style="left:${ci[0]}%;width:${ci[1] - ci[0]}%"></s></span><span class="val">${v}%</span>`;
