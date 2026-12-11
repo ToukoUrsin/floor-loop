@@ -41,14 +41,14 @@ function render(d) {
   const damp = lines.find(l => l.kind === "damp");
   const rh = one(d, "FloorLoopRHAlarmTrucks"), stores = lines.filter(l => l.kind === "store" && !l.done).length;
   const tiles = [
-    ["FloorLoopSuppliersToCall", one(d, "FloorLoopSuppliersToCall"), "suppliers to call: their late trucks carry stock the DC needs", true],
+    ["FloorLoopSuppliersToCall", one(d, "FloorLoopSuppliersToCall"), "suppliers to call: a late truck with a part the DC is short of, or two or more late trucks", true],
     ["FloorLoopSupplierLate", pooled(d, "FloorLoopSupplierLate") + "%", "of supplier deliveries arrived after the agreed date", false],
     ["FloorLoopPromisesAtRisk", one(d, "FloorLoopPromisesAtRisk"), `store orders likely to miss the date (at ${pl(stores, "store")})`, true],
     ["FloorLoopLateOrders", one(d, "FloorLoopLateOrders"), "store orders already past the date", false],
     ["FloorLoopLotsToPull", one(d, "FloorLoopLotsToPull"), "lots that must not ship", true],
     ["FloorLoopExpiringPct", pooled(d, "FloorLoopExpiringPct") + "%", "of stock can't ship (under 21 days of shelf life)", false],
     ["FloorLoopDampAir", damp ? damp.facts.hours + " h" : "0 h", damp ? `of damp air ahead from ${fmtT(damp.facts.from)}` : "no damp spell ahead", !!(damp && !damp.done)],
-    ["FloorLoopTrucksToHold", one(d, "FloorLoopTrucksToHold"), `trucks to keep wrapped; a plain RH > 80% rule flags ${rh}`, true],
+    ["FloorLoopTrucksToHold", one(d, "FloorLoopTrucksToHold"), `trucks to keep wrapped; a plain RH > 80% rule flags ${rh}, most of them dry`, true],
   ];
   $("#kpis").innerHTML = tiles.map(([k, v, l, hot]) => `<div class="kpi${hot && v && v !== "0 h" ? " hot" : ""}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="k">${k.replace("FloorLoop", "FloorLoop<wbr>")}</div></div>`).join("");
   const share = x => x.details && x.details.baseValue ? 100 * x.details.rawValue / x.details.baseValue : x.value;
@@ -67,10 +67,11 @@ function bars(sel, rows, max, ticks, warn, fmt = v => Math.round(v) + "%") {
 
 function lineHTML(l) {
   const sco = l.sco || {};
-  const doneRow = `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(fmtT(l.doneAt)) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a></div>`;
+  const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
+  const doneRow = `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(fmtT(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a></div>`;
   const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
   return `<li class="${l.kind}${l.done ? " done" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
-    <div class="hd"><span class="kind">${KIND[l.kind]}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
+    <div class="hd"><span class="kind">${KIND[l.kind]}${l.kind === "supplier" && (l.facts?.shortParts || []).length ? ` <span class="flag" title="Ranked first: this call fixes a part the DC is short of">\u00b7 short part, so first</span>` : ""}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
     <div class="t">${esc(l.title)}</div>${l.do ? `<div class="do">${esc(l.do)}</div><details class="why"><summary>Why, and the numbers</summary><div class="d">${esc(l.detail)}</div></details>` : `<div class="d">${esc(l.detail)}</div>`}${l.done ? doneRow : openRow}</li>`;
 }
 function renderLines() {
@@ -83,9 +84,9 @@ function renderLines() {
       const tail = filter === "all" && !expanded.has(l.kind) && seen[l.kind] > SHOW;
       if (!tail) { html += lineHTML(l); continue; }
       if (seen[l.kind] === SHOW + 1) {
-        const rest = ls.filter(x => x.kind === l.kind).length - SHOW;
+        const hid = ls.filter(x => x.kind === l.kind).slice(SHOW), rest = hid.length, nums = hid.map(x => x.n), lo = Math.min(...nums), hi = Math.max(...nums);
         const word = {supplier: "supplier", store: "store", late: "line", lot: "item to pull", truck: "truck", damp: "spell"}[l.kind];
-        html += `<li class="tail"><button class="more" data-more="${l.kind}">Show ${rest} more ${rest === 1 ? word : word.replace(/^(\w+)/, "$1s")}</button></li>`;
+        html += `<li class="tail"><button class="more" data-more="${l.kind}">Show ${lo === hi ? "line " + lo : `lines ${lo}\u2013${hi}`} (${rest} more ${rest === 1 ? word : word.replace(/^(\w+)/, "$1s")})</button></li>`;
       }
     }
     return `<h3 class="sec">${title}<span>${sub}</span></h3><ol class="lines">${html}</ol>`;
@@ -110,7 +111,7 @@ $("#lines").addEventListener("click", async e => {
     try {
       await waitLive();
       b.textContent = "Closing\u2026";
-      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note})});
+      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note, who: $("#who").value.trim()})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${j.note}${note ? ". " + note : ""}.`);
       await loadLive();
@@ -184,7 +185,7 @@ async function checkLot(raw) {
       const f = await fetchJ(`${API}/fefo/${encodeURIComponent(raw)}`);
       if (f.lot) {
         v.className = "verdict on yes";
-        v.innerHTML = `<div class="big">Ship lot ${esc(f.lot.lot)}</div><p><b>${esc(f.itemName || f.readAs || raw)}</b>: the lot that expires next and can still ship. Expires ${esc(fmtD(f.lot.expires))}, ${fmtN(f.lot.quantity)} units.</p>${(f.skipped || []).length ? `<p>Skip ${f.skipped.length === 1 ? "lot" : "lots"} ${esc(f.skipped.slice(0, 6).map(s => s.lot || s).join(", "))}${f.skipped.length > 6 ? ` and ${f.skipped.length - 6} more` : ""}: expired or under ${f.windowDays} days of shelf life.</p>` : ""}${(f.then || []).length ? `<p>Then ${esc(f.then.slice(0, 3).map(t => `lot ${t.lot} (${fmtN(t.quantity)})`).join(", "))}${f.then.length > 3 ? ` and ${f.then.length - 3} more` : ""}.</p>` : ""}${f.shortage ? `<p class="warn"><b>Not enough: the lots that can ship hold ${fmtN(f.shortage.stock)} units and store orders need ${fmtN(f.shortage.need)} by ${esc(f.shortage.by)}.${f.shortage.supplier ? ` The other ${fmtN(f.shortage.need - f.shortage.stock)} wait on ${esc(f.shortage.supplier)}'s late truck: see the line to call them.` : ""}</b></p>` : ""}`;
+        v.innerHTML = `<div class="big">Ship lot ${esc(f.lot.lot)}</div><p><b>${esc(f.itemName || f.readAs || raw)}</b>: the lot that expires next and can still ship. Expires ${esc(fmtD(f.lot.expires))}, ${fmtN(f.lot.quantity)} units.${f.lot.note ? ` <i>${esc(f.lot.note)}</i>` : ""}</p>${(f.skipped || []).length ? `<p>Skip ${f.skipped.length === 1 ? "lot" : "lots"} ${esc(f.skipped.slice(0, 6).map(s => s.lot || s).join(", "))}${f.skipped.length > 6 ? ` and ${f.skipped.length - 6} more` : ""}: expired or under ${f.windowDays} days of shelf life.</p>` : ""}${(f.then || []).length ? `<p>Then ${esc(f.then.slice(0, 3).map(t => `lot ${t.lot} (${fmtN(t.quantity)})`).join(", "))}${f.then.length > 3 ? ` and ${f.then.length - 3} more` : ""}.</p>` : ""}${f.shortage ? `<p class="warn"><b>Not enough: the lots that can ship hold ${fmtN(f.shortage.stock)} units and store orders need ${fmtN(f.shortage.need)} by ${esc(f.shortage.by)}.${f.shortage.supplier ? ` The other ${fmtN(f.shortage.need - f.shortage.stock)} wait on ${esc(f.shortage.supplier)}'s late truck: see the line to call them.` : ""}</b></p>` : ""}`;
         return;
       }
       if (f.message) { v.className = "verdict on no"; v.innerHTML = `<div class="big">Nothing can ship</div><p>${esc(f.message)}</p>`; return; }
@@ -204,7 +205,7 @@ async function checkLot(raw) {
     ${j.warning ? `<p class="warn"><b>${esc(j.warning)}</b></p>` : ""}
     <p><b>${esc(j.itemName)}</b>, lot ${esc(j.lot)}: expires ${esc(fmtD(j.expires))}, ${j.daysLeft <= 0 ? "already expired" : pl(j.daysLeft, "day") + " left"}.</p>
     ${check ? `<p>${j.datesOk ? `By its dates lot <b>${esc(j.lot)}</b> could ship. Hold the carton until the label and the lot match.` : `Hold the carton until the label and the lot match.${j.takeInstead ? ` For ${esc(j.itemName)}, take lot <b>${esc(j.takeInstead.lot)}</b> instead.` : ""}`}</p>` : ship ? (j.isFefoPick ? "<p>This is the oldest lot that can still ship.</p>" : `<p>Fine to ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner and should go first.</p>`)
-           : (j.takeInstead ? `<p>Take lot <b>${esc(j.takeInstead.lot)}</b> instead (expires ${esc(fmtD(j.takeInstead.expires))}, ${fmtN(j.takeInstead.quantity)} units).</p>` : "<p>No lot of this item can ship.</p>")}`;
+           : (j.takeInstead ? `<p>Take lot <b>${esc(j.takeInstead.lot)}</b> instead (expires ${esc(fmtD(j.takeInstead.expires))}, ${fmtN(j.takeInstead.quantity)} units).${j.takeInstead.note ? ` <i>${esc(j.takeInstead.note)}</i>` : ""}</p>` : "<p>No lot of this item can ship.</p>")}`;
 }
 $("#verdict").addEventListener("click", e => { const c = e.target.dataset?.c; if (c) { $("#lot").value = c; checkLot(c); } });
 $("#lotform").addEventListener("submit", e => { e.preventDefault(); checkLot($("#lot").value); });
@@ -228,8 +229,8 @@ function edgeTrucks(trucks) {
   const city = o => String(o || "").split(",")[0];
   const tip = t => `Truck ${String(t.s).slice(0, 4).toUpperCase()} from ${city(t.o)}: cartons ${c1(t.c)} \u00b0C, dock dew point ${c1(t.dew)} \u00b0C${t.v === "HOLD" ? `, keep wrapped ${t.w} h` : +t.rh ? ", humidity alarm, stays dry" : ""}`;
   const cell = (t, k) => `<i class="tk ${k}" title="${esc(tip(t))}"></i>`;
-  $("#edge-trucks").innerHTML = `<h3>Monday: <b>${hold.length}</b> trucks will sweat, not the ${rhAll} a humidity alarm flags</h3>
-    <p class="lead">A humidity &gt; 80% alarm flags ${rhAll} of the ${trucks.length} trucks on the road. Water only forms on cartons colder than the dock air's dew point: ${hold.length} trucks${m.length ? `, by ${c1(Math.min(...m))} to ${c1(Math.max(...m))} \u00b0C` : ""}.</p>
+  $("#edge-trucks").innerHTML = `<h3>Monday: <b>${hold.length}</b> trucks will sweat. A humidity alarm also flags ${alarm.length} that stay dry</h3>
+    <p class="lead">Water only forms on cartons colder than the dock air's dew point: ${hold.length} trucks${m.length ? `, by ${c1(Math.min(...m))} to ${c1(Math.max(...m))} \u00b0C` : ""}. A humidity &gt; 80% alarm at each truck's arrival hour flags ${rhAll} of the ${trucks.length} trucks on the road: ${hold.length - missed === hold.length ? "these " + hold.length : (hold.length - missed) + " of these"}, plus ${alarm.length} whose cartons arrive warmer than the dew point. Carton temperatures come from a heat model over the route's hourly weather; it has not been checked against real wet cartons.</p>
     <div class="tgrid" role="img" aria-label="${trucks.length} trucks: ${hold.length} will sweat, ${alarm.length} more set off the humidity alarm but stay dry, ${rest} neither">${hold.map(t => cell(t, "h")).join("")}${alarm.map(t => cell(t, "a")).join("")}${trucks.filter(t => t.v !== "HOLD" && !+t.rh).map(t => cell(t, "o")).join("")}</div>
     <ul class="leg"><li><i class="tk h"></i><b>${hold.length}</b><span>will sweat when opened: Floor Loop raises an SCO Issue for each</span></li>
     <li><i class="tk a"></i><b>${alarm.length}</b><span>more set off the humidity alarm but stay dry</span></li>
@@ -251,7 +252,7 @@ async function proof() {
       <tr class="us"><td>Floor Loop odds (simulated from past slips and transit times in SCO)</td><td class="n">${p.with.hit}%</td></tr>
       <tr><td>Best date-only rule (days of slack)</td><td class="n">${p.without.hit}%</td></tr>
       <tr><td>Already overdue</td><td class="n">${p.overdue.hit}%</td></tr></tbody></table>
-      <p class="note">Backtest on ${p.cases.toLocaleString("en-US")} order snapshots from the contest data (as of 27 Nov, 1 Dec and 4 Dec), ${p.missedShare}% of which missed. 95% intervals: ours ${p.with.ci[0]}\u2013${p.with.ci[1]}%, rule ${p.without.ci[0]}\u2013${p.without.ci[1]}%. Trucks: ${s.hold} of ${s.inTransit} in transit get a wrap warning from the dew-point check, where a humidity > 80% rule flags ${s.rhRule}.</p>`;
+      <p class="note">Backtest on ${p.cases.toLocaleString("en-US")} order snapshots from the contest data (as of 27 Nov, 1 Dec and 4 Dec), ${p.missedShare}% of which missed. 95% intervals: ours ${p.with.ci[0]}\u2013${p.with.ci[1]}%, rule ${p.without.ci[0]}\u2013${p.without.ci[1]}%. Trucks: ${s.hold} of ${s.inTransit} in transit get a wrap warning from the dew-point check, where a humidity > 80% rule flags ${s.rhRule}: the same ${s.hold} plus ${s.rhRule - s.hold} whose cartons stay dry.</p>`;
   } catch { $("#proof").innerHTML = '<p class="note">Backtest numbers are in the README.</p>'; }
 }
 
@@ -275,3 +276,5 @@ async function boot() {
   if (!live) setStatus("", "The IRIS server didn't come up. Reload the page to try again.");
 }
 boot();
+// the name typed once on this device goes with every Done into SCO's resolutionUser
+{ const w = $("#who"); try { w.value = localStorage.getItem("fl-who") || ""; } catch {} w.addEventListener("change", () => { try { localStorage.setItem("fl-who", w.value.trim()); } catch {} }); }

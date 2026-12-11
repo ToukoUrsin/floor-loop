@@ -17,9 +17,11 @@ ClassMethod Next(item As %String, site As %String = "LOC-WARE-001", days As %Int
 		if d <= today {
 			set lot.reason = "expired"  do out.skipped.%Push(lot)
 		} elseif d <= (today + days) {
-			set lot.reason = "expires within "_days_" days"  do out.skipped.%Push(lot)
+			set lot.reason = "expires in "_(d - today)_" days: inside the "_days_"-day window (day "_days_" counts as inside)"  do out.skipped.%Push(lot)
 		} elseif out.lot = "" {
 			set out.lot = lot
+			// a date over a year out is what SCO holds; say so rather than ship on a typo
+			set:(d - today)>365 lot.note = "That date is over a year out. It is what SCO holds; check it on the carton."
 		} else {
 			do:'$isobject(out.%Get("then")) out.%Set("then", [])
 			do out.then.%Push(lot)

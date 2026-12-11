@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Floor Loop: the warehouse floor's list, on SCO</title>
-<meta name="description" content="Floor Loop turns InterSystems Supply Chain Orchestrator data into the list a warehouse floor works through: suppliers to call, stores to call, lots not to ship, damp air and trucks to keep wrapped. A dew-point check flags 7 trucks where a humidity rule flags 48; its store calls were right 88% of the time against 72% for a date rule.">
+<meta name="description" content="Floor Loop turns InterSystems Supply Chain Orchestrator data into the list a warehouse floor works through: suppliers to call, stores to call, lots not to ship, damp air and trucks to keep wrapped. A dew-point check flags the 7 trucks whose cartons will sweat; a humidity rule flags those plus 41 that stay dry; its store calls were right 88% of the time against 72% for a date rule.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='8' y='8' width='16' height='16' rx='3' fill='%23f2b630'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=12">
+<link rel="stylesheet" href="app.css?v=13">
 </head>
 <body>
 <div class="wrap">
@@ -33,6 +33,7 @@
 
     <h2 id="list-h">The list</h2>
     <p class="sub">Within each kind, most money at stake first (suppliers holding a part the DC is short of come first). Tap Done when it's done (a note is optional): the SCO Issue closes with your note and the count above drops. <span id="reopen"></span></p>
+    <div class="who"><label for="who">Your name for SCO's record</label><input id="who" maxlength="30" autocomplete="name" placeholder="optional, e.g. Sam"></div>
     <div class="tabs" role="group" aria-label="Filter the list">
       <button data-f="all" aria-pressed="true">All</button>
       <button data-f="supplier" aria-pressed="false">Suppliers</button>
@@ -53,7 +54,7 @@
 
   <div class="colB">
     <h2>Can this lot ship?</h2>
-    <p class="sub">Type the lot from the label, or scan its QR. An item name gives the lot to ship next. Stores need 21 days of shelf life.</p>
+    <p class="sub">Type the lot from the label, or scan its QR. An item name gives the lot to ship next. Stores need more than 21 days of shelf life: a lot that expires on day 21 or sooner doesn't ship.</p>
     <div class="check">
       <form id="lotform" autocomplete="off">
         <label class="sr" for="lot">Lot number or item</label>
@@ -101,6 +102,6 @@
   </footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 </body>
 </html>

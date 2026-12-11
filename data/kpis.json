@@ -30,7 +30,7 @@
  {
   "name": "FloorLoopSuppliersToCall",
   "label": "Suppliers to call",
-  "description": "Floor Loop: late trucks carry stock the DC needs; call the supplier for a firm date or switch to the backup",
+  "description": "Floor Loop: a late truck with a part the DC is short of, or 2+ late trucks; get firm dates or use the backup",
   "type": "DeepSee",
   "baseObject": "Supplier",
   "status": "Active",

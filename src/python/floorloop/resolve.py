@@ -243,7 +243,7 @@ def days(raw):
 
 
 KPIS = {
-    "FloorLoopSuppliersToCall": ("Suppliers to call (late trucks carry stock the DC needs)", "suppliers supplier call calls vendor vendors chase"),
+    "FloorLoopSuppliersToCall": ("Suppliers to call (a late truck with a part the DC is short of, or two or more late trucks)", "suppliers supplier call calls vendor vendors chase"),
     "FloorLoopDampAir": ("Damp air ahead at the DC (hours of outdoor RH 85% or more)", "damp air humidity humid weather fog dock doors spell"),
     "FloorLoopTrucksToHold": ("Trucks to keep wrapped (water will form on the cartons)", "trucks hold wrap wrapped keep condensation sweat sweating water"),
     "FloorLoopLotsToPull": ("Lots to pull (expired or expiring within 21 days)", "lots lot pull pulled expiring expired"),

@@ -205,6 +205,8 @@ ClassMethod Done(key As %String) As %Status
 	// who closed it: one of the app's own channels, never free text from the internet
 	set by = $zconvert(body.by, "L")  set:'$listfind($listbuild("web", "phone", "qr", "sheet"), by) by = "floor"
 	set note = $translate($zstrip(body.note, "<>W"), "<>", "")
+	// who on the floor did it (optional, typed once and kept on the device): goes into SCO's resolutionUser and the note
+	set who = $zstrip($translate($extract(body.who, 1, 30), "<>""&\/{}[]", ""), "<>WC")
 	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
 	// find the line in the cached list (the same answer the page shows; rebuilt only when an Issue or the hourly run changes it)
 	// a cache made stale by the last Done is still right about which Issues sit behind a line (closed ones are skipped below)
@@ -223,10 +225,10 @@ ClassMethod Done(key As %String) As %Status
 		set %response.Status = "404 Not Found"  write {"error":("no open line "_key), "message":("No line "_key_" on the list. Check the QR code.")}.%ToJSON()  quit $$$OK
 	}
 	if line.done { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
-	set res = ..Act(line.kind, line.objects, by)
+	set res = ..Act(line.kind, line.objects, $select(who'="":$extract(who_" ("_by_")", 1, 80), 1:by))
 	set res.key = key, res.kind = line.kind, res.title = line.title, res.issues = line.issues
 	set closed = 0, left = 0, total = 0, it = res.issues.%GetIterator(), fpBefore = ..CacheFP()
-	set comment = $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_by_")", 1, 500), user = $extract("Floor Loop ("_by_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
+	set comment = $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_$select(who'="":who_" on ", 1:"")_by_")", 1, 500), user = $extract("Floor Loop ("_by_$select(who'="":": "_who, 1:"")_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
 	while it.%GetNext(.k, .uid) {
 		set id = ""
 		&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)

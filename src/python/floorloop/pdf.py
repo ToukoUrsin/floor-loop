@@ -37,14 +37,26 @@ def _txt(s):
     s = (s or "").replace("\u2019", "'").replace("\u2013", "-").replace("\u2014", "-").replace("\u201c", '"').replace("\u201d", '"').replace("\u2026", "...")
     return s.encode("latin-1", "replace").decode("latin-1")
 
+def _ranges(ns):
+    """[1, 2, 3, 6, 9, 10] -> '1-3, 6, 9-10'"""
+    out, ns = [], sorted(ns)
+    for n in ns:
+        if out and n == out[-1][1] + 1: out[-1][1] = n
+        else: out.append([n, n])
+    return ", ".join(str(a) if a == b else "%d-%d" % (a, b) for a, b in out)
+
 def sheet(host):
-    ls = [l for l in L.build(host) if not l.get("done")]
+    every = L.build(host)
+    ls = [l for l in every if not l.get("done")]
+    gone = [l["n"] for l in every if l.get("done")]
     asof = L.asof()
     pdf = FPDF(format="A4", unit="mm"); pdf.set_auto_page_break(True, 12); pdf.add_page(); pdf.set_margins(14, 12, 14)
     pdf.set_font("Helvetica", "B", 18); pdf.set_text_color(*INK)
     pdf.cell(0, 9, "Floor sheet  -  %s" % asof.strftime("%A %d %B %Y"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 9); pdf.set_text_color(*MUTED)
     pdf.cell(0, 5, "CrunchCo Harrisburg DC, open lines on %s. Scan a line with any phone camera when it is done; its SCO Issue closes." % asof.strftime("%d %b %Y"), new_x="LMARGIN", new_y="NEXT")
+    if gone:
+        pdf.cell(0, 5, _txt("Line numbers match the screen. Already done, so not printed: %s %s." % ("line" if len(gone) == 1 else "lines", _ranges(gone))), new_x="LMARGIN", new_y="NEXT")
     # KPI tiles from SCO Business KPIs
     tiles = [("Suppliers to call", _kpi("FloorLoopSuppliersToCall")), ("Store orders at risk", _kpi("FloorLoopPromisesAtRisk")),
              ("Lots that must not ship", _kpi("FloorLoopLotsToPull")), ("Damp spells ahead", _kpi("FloorLoopDampAir")),
@@ -118,7 +130,7 @@ def dashboard(d):
     pdf.multi_cell(0, 7.5, _txt(d.get("title") or d["name"]), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 8.5); pdf.set_text_color(*MUTED)
     now = dt.datetime.utcnow().strftime("%d %b %Y %H:%M UTC")
-    pdf.multi_cell(0, 4.2, align="L", text=_txt("IRIS BI dashboard %s, printed %s. Each widget's pivot was run against its cube for this print. %s" % (d["name"], now, d.get("description") or "")), new_x="LMARGIN", new_y="NEXT")
+    pdf.multi_cell(0, 4.2, align="L", text=_txt("IRIS BI dashboard %s, printed %s. Each widget's pivot or KPI was run for this print. %s" % (d["name"], now, d.get("description") or "")), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
     for w in d.get("widgets", []):
         rows, cols = w.get("rows") or [], w.get("columns") or []
@@ -129,11 +141,14 @@ def dashboard(d):
         if w.get("skipped") or w.get("error"):
             pdf.set_font("Helvetica", "I", 8.5); pdf.set_text_color(*MUTED)
             pdf.multi_cell(0, 4.5, _txt(w.get("skipped") or w.get("error")), new_x="LMARGIN", new_y="NEXT"); pdf.ln(3); continue
+        if w.get("note"):
+            pdf.set_font("Helvetica", "I", 8.5); pdf.set_text_color(*MUTED)
+            pdf.multi_cell(0, 4.5, _txt(w["note"]), new_x="LMARGIN", new_y="NEXT")
         if "chart" in (w.get("subtype") or "").lower() and rows and cols:
             _bars(pdf, rows, cols)
         _table(pdf, rows, cols)
         pdf.set_font("Helvetica", "", 6.5); pdf.set_text_color(*MUTED)
-        pdf.multi_cell(0, 3.2, _txt("%s  |  MDX: %s" % (w.get("dataSource"), w.get("mdx", ""))), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(0, 3.2, _txt("%s  |  %s" % (w.get("dataSource"), w.get("mdx", "") if str(w.get("mdx", "")).startswith("KPI ") else "MDX: " + w.get("mdx", ""))), align="L", new_x="LMARGIN", new_y="NEXT")
         pdf.ln(4)
     out = os.path.join(tempfile.gettempdir(), "floorloop-dashboard.pdf"); pdf.output(out); return out
 

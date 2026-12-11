@@ -23,7 +23,8 @@ ClassMethod Data(name As %String) As %DynamicObject
 	set r = "" for { set r = $o(order(r)) quit:r=""  set c = "" for { set c = $o(order(r,c)) quit:c=""  set i = "" for { set i = $o(order(r,c,i),1,w) quit:i=""
 		set wo = {"title":(w.title), "type":(w.type), "subtype":(w.subtype), "dataSource":(w.dataSource)}
 		do out.widgets.%Push(wo)
-		if $zcvt($p(w.dataSource,".",*),"L")'="pivot" { set wo.skipped = "only pivot widgets print; this one shows "_w.dataSource  continue }
+		if $zcvt($p(w.dataSource,".",*),"L")="kpi" { do ..RunKPI($p(w.dataSource,".",1,*-1), wo)  continue }
+		if $zcvt($p(w.dataSource,".",*),"L")'="pivot" { set wo.skipped = "pivot tables, charts and KPI widgets print; this one shows "_w.dataSource  continue }
 		set p = ##class(%DeepSee.UserLibrary.Utils).%OpenFolderItem(w.dataSource, .sc)
 		if '$isobject(p) { set wo.skipped = "pivot "_w.dataSource_" not found"  continue }
 		set mdx = $select(p.userMDX'="":p.userMDX, p.mdx'="":p.mdx, 1:"")
@@ -32,6 +33,29 @@ ClassMethod Data(name As %String) As %DynamicObject
 		do ..Run(mdx, wo)
 	} } }
 	quit out
+}
+
+/// A KPI widget (scorecard, meter, KPI chart): run the KPI class now and print its series as rows, its properties as columns (empty columns dropped).
+ClassMethod RunKPI(kpi As %String, wo As %DynamicObject)
+{
+	set cls = ##class(%DeepSee.Utils).%GetKPIClass(kpi)
+	if cls="" { set wo.skipped = "KPI "_kpi_" not found"  quit }
+	set wo.mdx = "KPI "_kpi_" ("_cls_")"
+	kill p  set sc = $classmethod(cls, "%GetKPIPropertyInfo", .p)
+	if $$$ISERR(sc) { set wo.error = $system.Status.GetErrorText(sc)  quit }
+	set pl = "", i = "" for { set i = $o(p(i)) quit:i=""  set pl = pl_$lb(p(i)) }
+	kill v  set sc = $classmethod(cls, "%GetKPIValueArray", kpi, .v, pl)
+	if $$$ISERR(sc) { set wo.error = $system.Status.GetErrorText(sc)  quit }
+	// column 1 of each series is its name; keep the property columns that have a value in some series
+	set keep = ""  for c=2:1:$ll(pl) { set r = "", has = 0  for { set r = $o(v(r),1,row) quit:r=""  if $lg(row,c)'="" { set has = 1  quit } }  set:has keep = keep_$lb(c) }
+	set wo.columns = [], wo.rows = []
+	for j=1:1:$ll(keep) { do wo.columns.%Push($lg(pl, $lg(keep,j))) }
+	set r = "" for { set r = $o(v(r),1,row) quit:r=""
+		set o = {"label":($lg(row,1)), "cells":[]}
+		for j=1:1:$ll(keep) { set x = $lg(row, $lg(keep,j))  do o.cells.%Push($select(x="":"", $isvalidnum(x):+x, 1:x)) }
+		do wo.rows.%Push(o)
+	}
+	if '$ll(keep) set wo.note = "the KPI returned no values right now"
 }
 
 ClassMethod Run(mdx As %String, wo As %DynamicObject)

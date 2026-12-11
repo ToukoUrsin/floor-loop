@@ -102,6 +102,9 @@ def text(a):
     if not do:
         do.append("Tell the stores the new day; nothing to pick.")
     d = "%s past their delivery date and still open in SCO. " % _n(n, "store order")
+    both = len({o["uid"] for o in ship + wait} & {o["uid"] for o in road + lost})
+    if both:
+        d += "%s left the DC in part, so %s counted in both groups below. " % (_n(both, "order"), "it is" if both == 1 else "they are")
     if ship:
         top = ", ".join("%s %d" % (s, k) for s, k in a["stores"].most_common(3))
         d += "%s still have lines that never left the DC, and stock that can ship covers them now (oldest due date first, ahead of newer orders): %s; most for %s. " % (_n(len(ship), "order"), _ids(ship), top)

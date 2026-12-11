@@ -5,6 +5,7 @@ const fmtD = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00Z"); r
 const fmtN = n => Number(n).toLocaleString("en-US");
 const KIND = {supplier: "Call supplier", store: "Call store", late: "Late orders", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
 async function get(p) { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000); try { const r = await fetch(p, {signal: c.signal, cache: "no-store"}); if (r.status === 502 || r.status === 503 || r.status === 504) throw new Error(r.status); if (r.status >= 500) { let j = {}; try { j = await r.json(); } catch {} return {error: "server", message: "The server hit an error (" + (j.message || j.error || "HTTP " + r.status) + "). Reload to try again; if it keeps happening, use the list on the main page."}; } return await r.json(); } finally { clearTimeout(t); } }
+const savedWho = () => { try { return localStorage.getItem("fl-who") || ""; } catch { return ""; } };
 let gen = 0;   // each route gets a number; a slow answer for an older route never paints over a newer one
 async function retry(fn, g) {
   for (let i = 0; i < 20 && g === gen; i++) {
@@ -19,12 +20,13 @@ async function line(key, g) {
   if (l.done) { main.innerHTML = `<div class="kind">Done \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}</p>`; return; }
   if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
   main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}${l.do ? `<p class="do">${esc(l.do)}</p><details class="why"><summary>Why, and the numbers</summary><p class="d">${esc(l.detail)}</p></details>` : `<p class="d">${esc(l.detail)}</p>`}
+    <label class="sr" for="who">Your name for SCO's record</label><input id="who" class="note" maxlength="30" autocomplete="name" placeholder="Your name (optional)" value="${esc(savedWho())}">
     <label class="sr" for="note">Note for SCO</label><input id="note" class="note" maxlength="200" placeholder="Note for SCO (optional)">
     <button class="btn big" id="done">Done</button><div class="after" id="after"></div>`;
   document.getElementById("done").onclick = async e => {
-    const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026"; const typed = document.getElementById("note").value.trim();
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026"; const typed = document.getElementById("note").value.trim(), who = document.getElementById("who").value.trim(); try { localStorage.setItem("fl-who", who); } catch {}
     try {
-      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone", note: typed})});
+      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone", note: typed, who})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
       b.textContent = "Done \u2713"; document.getElementById("after").textContent = `Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} with the note: ${j.note}${typed ? ". " + typed : ""}.`; document.getElementById("note").disabled = true;
