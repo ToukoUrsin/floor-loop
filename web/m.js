@@ -17,7 +17,7 @@ async function line(key, g) {
   const l = await get(API + "/lines/" + encodeURIComponent(key));
   if (g !== gen) return;
   if (l.error) { main.innerHTML = `<h1>${l.error === "server" ? "Server error" : "No such line"}</h1><p class="d">${esc(l.message)}</p>`; return; }
-  if (l.done) { main.innerHTML = `<div class="kind">Done \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}</p>`; return; }
+  if (l.done) { main.innerHTML = `<div class="kind">Done \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}</p><button class="btn ghost" id="undo">Undo: put it back on the list</button><div class="after" id="after"></div>`; undoBtn(key, g); return; }
   if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
   main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}${l.do ? `<p class="do">${esc(l.do)}</p><details class="why"><summary>Why, and the numbers</summary><p class="d">${esc(l.detail)}</p></details>` : `<p class="d">${esc(l.detail)}</p>`}
     <label class="sr" for="who">Your name for SCO's record</label><input id="who" class="note" maxlength="30" autocomplete="name" placeholder="Your name (optional)" value="${esc(savedWho())}">
@@ -29,8 +29,20 @@ async function line(key, g) {
       const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone", note: typed, who})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
-      b.textContent = "Done \u2713"; document.getElementById("after").textContent = `Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} with the note: ${j.note}${typed ? ". " + typed : ""}.`; document.getElementById("note").disabled = true;
+      b.textContent = "Done \u2713"; document.getElementById("after").innerHTML = `${esc(`Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} with the note: ${j.note}${typed ? ". " + typed : ""}.`)} <button class="btn ghost" id="undo">Undo</button>`; document.getElementById("note").disabled = true; undoBtn(key, g);
     } catch (err) { b.disabled = false; b.textContent = "Done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
+  };
+}
+// a Done tapped by mistake: the line goes back on the list and SCO raises its Issue again
+function undoBtn(key, g) {
+  const u = document.getElementById("undo"); if (!u) return;
+  u.onclick = async () => {
+    u.disabled = true; u.textContent = "Undoing\u2026";
+    try {
+      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/undo`, {method: "POST"});
+      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+      if (g === gen) await line(key, g);
+    } catch (err) { u.disabled = false; u.textContent = "Undo"; document.getElementById("after").textContent = "Couldn't undo it (" + err.message + "). Try again."; }
   };
 }
 async function lot(code, gtin, g) {

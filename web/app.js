@@ -70,7 +70,7 @@ function bars(sel, rows, max, ticks, warn, fmt = v => Math.round(v) + "%") {
 function lineHTML(l) {
   const sco = l.sco || {};
   const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
-  const doneRow = `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(fmtT(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a></div>`;
+  const doneRow = `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(fmtT(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`;
   const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
   return `<li class="${l.kind}${l.done ? " done" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
     <div class="hd"><span class="kind">${KIND[l.kind]}${l.kind === "supplier" && (l.facts?.shortParts || []).length ? ` <span class="flag" title="Ranked first: this call fixes a part the DC is short of">\u00b7 short part, so first</span>` : ""}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
@@ -106,6 +106,17 @@ $("#lines").addEventListener("click", async e => {
     if (q) { q.remove(); b.textContent = "QR"; return; }
     li.insertAdjacentHTML("beforeend", `<div class="qr"><img alt="QR code for line ${l.n}" src="${API}/qr?d=${encodeURIComponent(new URL(l.url, location.href).href)}"><span>Scan with a phone camera to open line ${l.n} and mark it done there.</span></div>`);
     b.textContent = "Hide QR"; return;
+  }
+  if (b.dataset.undo) {
+    if (!live) return toast("The server is still waking up.");
+    b.disabled = true; b.textContent = "Undoing\u2026";
+    try {
+      const r = await fetch(`${API}/lines/${encodeURIComponent(b.dataset.undo)}/undo`, {method: "POST"});
+      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+      toast(j.message); await loadLive();
+      setTimeout(() => get(API + "/dashboard", 20000).then(render).catch(() => {}), 2500);
+    } catch (err) { b.disabled = false; b.textContent = "Undo"; toast("Couldn't undo it: " + err.message + ". Try again."); }
+    return;
   }
   if (b.dataset.done) {
     const key = b.dataset.done, note = b.closest("li").querySelector("input.note")?.value || "";
@@ -274,7 +285,7 @@ async function boot() {
     setTimeout(() => { if (!live) setStatus("wait", "Showing the 09:00 snapshot while the IRIS server wakes up (up to a minute)\u2026"); }, 1800);
   }).catch(() => { if (!live) setStatus("wait", "Waking up the IRIS server\u2026"); });
   if (await first) return;
-  for (let i = 0; i < 30 && !live; i++) { await new Promise(r => setTimeout(r, 3000)); try { await loadLive(); toast("IRIS is up: everything is live now."); } catch {} }
+  for (let i = 0; i < 30 && !live; i++) { await new Promise(r => setTimeout(r, 3000)); try { await loadLive(); toast("IRIS is up: the list now comes straight from SCO."); } catch {} }
   if (!live) setStatus("", "The IRIS server didn't come up. Reload the page to try again.");
 }
 boot();

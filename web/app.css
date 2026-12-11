@@ -124,6 +124,8 @@ ol.lines li .note:disabled{background:#f6f6f4}
 ol.lines li .rec{font-size:13px;color:var(--muted);margin-left:auto}
 ol.lines li .sco{margin-top:8px;font-size:13.5px;color:var(--ok);background:var(--ok-bg);border-radius:8px;padding:8px 10px;line-height:1.4}
 ol.lines li .sco b{font-weight:650}
+ol.lines li .sco .undo{font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:transparent;border:1px solid var(--rule-2);border-radius:7px;padding:2px 9px;margin-left:4px;cursor:pointer;min-height:26px}
+ol.lines li .sco .undo:hover{background:#fff}
 ol.lines li.done{background:#fbfbfa}
 .empty{color:var(--muted);font-size:14px;padding:14px 0}
 .bar.warning .fill{background:var(--hold)}

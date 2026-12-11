@@ -135,6 +135,27 @@ for t, k, kpi, cube in T:
 return json.dumps({"n": n, "cubes": cubes})
 }
 
+/// One line's Done undone: its floor action is forgotten and its closed SCO Issues go, so the next issue update raises them again.
+ClassMethod UndoPy(kind As %String, objs As %String) As %String [ Language = python ]
+{
+import json, floorloop.db as db
+T = {"truck": ("FloorLoop_Data.Truck", "shipment", "FloorLoopTrucksToHold", "FloorLoopTruck"),
+     "store": ("FloorLoop_Data.Promise", "salesOrder", "FloorLoopPromisesAtRisk", "FloorLoopPromise"),
+     "supplier": ("FloorLoop_Data.SupplierCall", "supplierId", "FloorLoopSuppliersToCall", "FloorLoopSupplierCall"),
+     "damp": ("FloorLoop_Data.Damp", "site", "FloorLoopDampAir", "FloorLoopSite"),
+     "late": ("FloorLoop_Data.LateShip", "site", "FloorLoopLateToShip", "FloorLoopSite")}
+t, k, kpi, cube = T.get(kind, ("FloorLoop_Data.LotAction", "lot", "FloorLoopLotsToPull", "FloorLoopLot"))
+n = 0
+for key in json.loads(objs):
+    if t.endswith("LotAction"):
+        db.run("DELETE FROM FloorLoop_Data.LotAction WHERE lot = ?", key)
+    else:
+        db.run("UPDATE %s SET action = NULL, actionAt = NULL, actionBy = NULL WHERE %s = ?" % (t, k), key)
+    db.run("DELETE FROM SC_Data.Issue WHERE triggerObjectId = ? AND impactedObjectId = ? AND status <> 'open'", kpi, key)
+    n += 1
+return json.dumps({"n": n, "cube": cube})
+}
+
 ClassMethod LoadDataset() As %String [ Language = python ]
 {
 import json, floorloop.loader as L

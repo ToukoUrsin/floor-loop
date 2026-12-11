@@ -19,6 +19,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/lines" Method="GET" Call="Lines"/>
 <Route Url="/lines/:key" Method="GET" Call="Line"/>
 <Route Url="/lines/:key/done" Method="POST" Call="Done"/>
+<Route Url="/lines/:key/undo" Method="POST" Call="Undo"/>
 <Route Url="/issues" Method="GET" Call="Issues"/>
 <Route Url="/issues/:uid" Method="GET" Call="Issue"/>
 <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
@@ -212,6 +213,26 @@ ClassMethod Done(key As %String) As %Status
 	set r = ..CloseLine(key, by, who, note, ..Host())
 	set:r.http=404 %response.Status = "404 Not Found"
 	write r.body.%ToJSON()
+	quit $$$OK
+}
+
+/// Undo a Done tapped by mistake: the line goes back on the list, SCO raises its Issues again and the Workflow inbox gets its task back.
+ClassMethod Undo(key As %String) As %Status
+{
+	set t0 = $zhorolog, host = ..Host(), line = ""
+	set all = {}.%FromJSON(..LinesCached(host)), it = all.lines.%GetIterator()
+	while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l  quit } }
+	if '$isobject(line) { set %response.Status = "404 Not Found"  write {"error":("no line "_key), "message":("No line "_key_" on the list.")}.%ToJSON()  quit $$$OK }
+	if 'line.done { write {"key":(line.key), "already":true, "message":("Line "_line.n_" is open already.")}.%ToJSON()  quit $$$OK }
+	set res = {}.%FromJSON(##class(FloorLoop.Setup).UndoPy(line.kind, line.objects.%ToJSON()))
+	do ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
+	set issues = {}.%FromJSON(##class(FloorLoop.Setup).RaiseIssues())
+	kill ^FloorLoop("linesCache", host)
+	// the inbox task comes back in its own process, so the floor never waits for it
+	job ##class(FloorLoop.Interop.Tasks).OpenAll()
+	set ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
+	do ..LogScan("undo", line.key, "reopened "_res.n, ms)
+	write {"key":(line.key), "reopened":(res.n), "message":("Line "_line.n_" is open again and SCO raised its Issue again."), "ms":(ms)}.%ToJSON()
 	quit $$$OK
 }
 
