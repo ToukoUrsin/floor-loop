@@ -93,7 +93,7 @@ ol.lines li.done .d{color:var(--muted)}
 .proof td.n{text-align:right;white-space:nowrap;font-weight:600}
 .proof tr.us td{background:#fbf6e6}
 .proof .note{font-size:13px;color:var(--muted);padding:12px 14px;margin:0}
-.paper{display:flex;gap:8px;flex-wrap:wrap}
+.paper{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px}
 footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--rule);font-size:13px;color:var(--muted);display:flex;flex-direction:column;gap:6px}
 .skel{background:linear-gradient(90deg,#e6e8e4 0,#f1f2f0 50%,#e6e8e4 100%);background-size:200% 100%;animation:sk 1.3s linear infinite;border-radius:6px;color:transparent!important}
 @keyframes sk{to{background-position:-200% 0}}

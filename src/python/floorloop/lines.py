@@ -69,7 +69,7 @@ def build(host=""):
     for i in by[KPI_PROMISE]:
         p = pr.get(i["impactedObjectId"])
         if p: cust[p["customerId"]].append((p, i))
-    for cid, items in sorted(cust.items(), key=lambda kv: (-len(kv[1]), min(float(p["odds"]) for p, _ in kv[1]))):
+    for cid, items in sorted(cust.items(), key=lambda kv: -sum(float(p["orderValue"] or 0) for p, _ in kv[1])):
         items.sort(key=lambda x: (str(x[0]["committed"]), float(x[0]["odds"])))
         name = items[0][0]["customerName"]; n = len(items)
         lines.append(_line("S-" + cid, "store", "today", "Call %s: %s will likely miss the date" % (name, _n(n, "order")),
@@ -112,7 +112,7 @@ def build(host=""):
     cargo = collections.defaultdict(list)
     for r in db.q("SELECT l.supplyShipmentId, l.productId, l.quantityShipped FROM SC_Data.SupplyShipmentLine l JOIN FloorLoop_Data.Truck t ON t.shipment = l.supplyShipmentId"):
         cargo[r["supplyShipmentId"]].append((r["productId"], float(r["quantityShipped"] or 0)))
-    for i in sorted(by[KPI_TRUCK], key=lambda r: (str(tr.get(r["impactedObjectId"], {}).get("eta")), -float(tr.get(r["impactedObjectId"], {}).get("margin") or 0))):
+    for i in sorted(by[KPI_TRUCK], key=lambda r: -sum(money.value(p, q) for p, q in cargo[r["impactedObjectId"]])):
         t = tr.get(i["impactedObjectId"])
         if not t: continue
         city = (t["origin"] or "").split(",")[0]
@@ -134,7 +134,7 @@ def _odds_phrase(odds):
     lo, hi = round(100 * min(odds)), round(100 * max(odds))
     if len(odds) == 1:
         return "%d%% chance it arrives on time" % lo
-    return "at best a %d%% chance %s arrives on time" % (hi, "either" if len(odds) == 2 else "any of them")
+    return "each has at most a %d%% chance of arriving on time" % hi
 
 def _supplier_do(s, names):
     short = [p for p in (s["shortParts"] or "").split(",") if p]

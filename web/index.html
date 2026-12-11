@@ -7,7 +7,7 @@
 <meta name="description" content="Floor Loop turns InterSystems Supply Chain Orchestrator data into the list a warehouse floor works through: suppliers to call, stores to call, lots not to ship, damp air and trucks to keep wrapped. A dew-point check flags 7 trucks where a humidity rule flags 48; its store calls were right 88% of the time against 72% for a date rule.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='8' y='8' width='16' height='16' rx='3' fill='%23f2b630'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=11">
+<link rel="stylesheet" href="app.css?v=12">
 </head>
 <body>
 <div class="wrap">
@@ -32,7 +32,7 @@
     <p class="kfoot">Values read live from SCO's KPI API. The IRIS BI dashboard with the same cubes: <a href="/floorloop/bi.html">open it</a>, or <a href="/api/floorloop/dashboard.pdf" target="_blank" rel="noopener">print it as a PDF</a>.</p>
 
     <h2 id="list-h">The list</h2>
-    <p class="sub">Suppliers holding a part the DC is short of come first; after that, most money at stake first. Tap Done when it's done (a note is optional): the SCO Issue closes with your note and the count above drops. <span id="reopen"></span></p>
+    <p class="sub">Within each kind, most money at stake first (suppliers holding a part the DC is short of come first). Tap Done when it's done (a note is optional): the SCO Issue closes with your note and the count above drops. <span id="reopen"></span></p>
     <div class="tabs" role="group" aria-label="Filter the list">
       <button data-f="all" aria-pressed="true">All</button>
       <button data-f="supplier" aria-pressed="false">Suppliers</button>
@@ -101,6 +101,6 @@
   </footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

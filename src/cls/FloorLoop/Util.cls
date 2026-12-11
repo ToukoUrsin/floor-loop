@@ -65,6 +65,14 @@ ClassMethod TruckVerdict(uid As %String) As %String
 	quit v
 }
 
+/// The dew-point check's own answer for a truck (HOLD or OK), whether or not the floor has acted on it: the evidence the BI pivot compares.
+ClassMethod TruckCheck(uid As %String) As %String
+{
+	&sql(SELECT verdict INTO :v FROM FloorLoop_Data.Truck WHERE shipment = :uid)
+	if SQLCODE quit "None"
+	quit v
+}
+
 /// What the plain "RH above 80%" rule says for the same truck at its dock hour.
 ClassMethod TruckRH(uid As %String) As %String
 {

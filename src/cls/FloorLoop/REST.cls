@@ -163,6 +163,13 @@ ClassMethod LinesCached(host As %String) As %String
 	quit json
 }
 
+/// Rebuild one cube after a Done, then drop the cached KPI values so the next read has the new count.
+ClassMethod BuildCube(cube As %String)
+{
+	do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0)
+	kill ^FloorLoop("dashCache")
+}
+
 ClassMethod WarmLines(host As %String)
 {
 	do ..LinesCached(host)
@@ -234,7 +241,7 @@ ClassMethod Done(key As %String) As %Status
 	}
 	// the IRIS BI cube catches up in its own process, so the floor never waits for it
 	if 'closed && ..WasDone(key) { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
-	job ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
+	job ##class(FloorLoop.REST).BuildCube(res.cube)
 	// the list changes in this one line only: patch the cached list, so the next page load needs no rebuild
 	if 'left { do ..PatchDone(..Host(), key, fpBefore, {"note":(comment), "user":(user), "closed":(at), "open":0, "total":(total)}) }
 	else { kill ^FloorLoop("linesCache", ..Host())  job ##class(FloorLoop.REST).WarmLines(..Host()) }

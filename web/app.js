@@ -114,6 +114,8 @@ $("#lines").addEventListener("click", async e => {
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${j.note}${note ? ". " + note : ""}.`);
       await loadLive();
+      // the IRIS BI cube behind the KPI tile rebuilds in the background: read the tiles once more when it is done
+      setTimeout(() => get(API + "/dashboard", 20000).then(render).catch(() => {}), 2500);
     } catch (err) { b.disabled = false; b.textContent = "Done"; toast("Couldn't close it: " + err.message + ". Try again."); }
   }
 });
