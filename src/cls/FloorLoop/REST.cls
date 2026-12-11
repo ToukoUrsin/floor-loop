@@ -132,9 +132,32 @@ ClassMethod Lines() As %Status
 }
 
 /// The list only changes when an Issue does or the hourly run reruns: keep the last answer per host until then.
+ClassMethod CacheFP() As %String
+{
+	quit ..Fingerprint()_"|"_$get(^FloorLoop("reopenMinutes"), $system.Util.GetEnviron("FLOORLOOP_REOPEN_MINUTES"))
+}
+
+/// After a Done: mark that one line done in the cached list (nothing else on the list changes), so no visitor waits for a rebuild.
+/// If the cache was already behind before this Done, drop it and rebuild it in the background instead.
+ClassMethod PatchDone(host As %String, key As %String, fpBefore As %String, sco As %DynamicObject)
+{
+	lock +^FloorLoop("linesCache", host):3  else  job ##class(FloorLoop.REST).WarmLines(host)  quit
+	try {
+		set c = $get(^FloorLoop("linesCache", host)), ok = 0
+		if ($listget(c, 1) = fpBefore) && ($listget(c, 2) '= "") {
+			set all = {}.%FromJSON($listget(c, 2)), it = all.lines.%GetIterator()
+			while it.%GetNext(.i, .l) { if l.key = key { do l.%Set("done", 1, "boolean")  set l.doneAt = sco.closed, l.sco = sco, ok = 1  quit } }
+			set:ok ^FloorLoop("linesCache", host) = $listbuild(..CacheFP(), all.%ToJSON())
+		}
+		if 'ok { kill ^FloorLoop("linesCache", host) }
+	} catch { set ok = 0  kill ^FloorLoop("linesCache", host) }
+	lock -^FloorLoop("linesCache", host)
+	job:'ok ##class(FloorLoop.REST).WarmLines(host)
+}
+
 ClassMethod LinesCached(host As %String) As %String
 {
-	set fp = ..Fingerprint()_"|"_$get(^FloorLoop("reopenMinutes"), $system.Util.GetEnviron("FLOORLOOP_REOPEN_MINUTES")), c = $get(^FloorLoop("linesCache", host))
+	set fp = ..CacheFP(), c = $get(^FloorLoop("linesCache", host))
 	if ($listget(c, 1) = fp) && ($listget(c, 2) '= "") quit $listget(c, 2)
 	set json = ..LinesJSON(host), ^FloorLoop("linesCache", host) = $listbuild(fp, json)
 	quit json
@@ -195,22 +218,26 @@ ClassMethod Done(key As %String) As %Status
 	if line.done { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
 	set res = ..Act(line.kind, line.objects, by)
 	set res.key = key, res.kind = line.kind, res.title = line.title, res.issues = line.issues
-	set closed = 0, it = res.issues.%GetIterator()
+	set closed = 0, left = 0, total = 0, it = res.issues.%GetIterator(), fpBefore = ..CacheFP()
+	set comment = $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_by_")", 1, 500), user = $extract("Floor Loop ("_by_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
 	while it.%GetNext(.k, .uid) {
 		set id = ""
 		&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
 		continue:SQLCODE
 		set issue = ##class(SC.Data.Issue).%OpenId(id)
 		continue:'$isobject(issue)
+		set total = total + 1
 		continue:issue.status="closed"
-		set sc = ##class(SC.Core.API.KPI.IssueApiImpl).closeIssueWithComment(issue, $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_by_")", 1, 500))
-		if $$$ISOK(sc) { set closed = closed + 1, issue.closeTime = $zdatetime($ztimestamp, 3, 1, 3), issue.resolutionUser = $extract("Floor Loop ("_by_")", 1, 50)  do issue.%Save() }
+		set sc = ##class(SC.Core.API.KPI.IssueApiImpl).closeIssueWithComment(issue, comment)
+		if $$$ISOK(sc) { set closed = closed + 1, issue.closeTime = at, issue.resolutionUser = user  do issue.%Save() }
+		else { set left = left + 1 }
 	}
 	// the IRIS BI cube catches up in its own process, so the floor never waits for it
 	if 'closed && ..WasDone(key) { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
 	job ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
-	// rebuild the list once in the background, so the next page load reads it from the cache
-	job ##class(FloorLoop.REST).WarmLines(..Host())
+	// the list changes in this one line only: patch the cached list, so the next page load needs no rebuild
+	if 'left { do ..PatchDone(..Host(), key, fpBefore, {"note":(comment), "user":(user), "closed":(at), "open":0, "total":(total)}) }
+	else { kill ^FloorLoop("linesCache", ..Host())  job ##class(FloorLoop.REST).WarmLines(..Host()) }
 	set res.closed = closed, res.ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("line", key, "closed "_closed, res.ms)
 	write res.%ToJSON()
