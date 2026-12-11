@@ -92,7 +92,9 @@ ClassMethod Reset() As %String
 		&sql(DELETE FROM SC_Data.Issue WHERE triggerObjectId = :k)
 	}
 	do ..BuildCubes()
-	quit ..RaiseIssues()
+	set out = ..RaiseIssues()
+	do ##class(FloorLoop.Interop.Tasks).OpenAll()
+	quit out
 }
 
 /// Reopens the lines the floor marked done more than m minutes ago (public demo): clears the action, deletes the closed
@@ -104,6 +106,7 @@ ClassMethod Reopen(m As %Integer = 10) As %String
 	set it = res.cubes.%GetIterator()
 	while it.%GetNext(.k, .cube) { do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) }
 	set res.issues = {}.%FromJSON(..RaiseIssues())
+	do ##class(FloorLoop.Interop.Tasks).OpenAll()
 	quit res.%ToJSON()
 }
 
@@ -255,10 +258,12 @@ ClassMethod Verify() As %Integer
 	set d = ##class(%DeepSee.UserLibrary.Utils).%OpenFolderItem("FloorLoop/Sam.dashboard", .sc)
 	do ..Check($isobject(d), "IRIS BI dashboard FloorLoop/Sam"_$select($isobject(d):" with "_d.widgets.Count()_" widgets", 1:" missing"), .bad)
 	set prod = ##class(Ens.Director).GetActiveProductionName()
-	for item = "FloorLoop Weather Feed", "FloorLoop Floor Planner", "FloorLoop Issue Operation" {
+	for item = "FloorLoop Weather Feed", "FloorLoop Floor Planner", "FloorLoop Issue Operation", "FloorLoop Floor Tasks", "FloorLoop Floor", "FloorLoop Line Feed" {
 		&sql(SELECT COUNT(*) INTO :n FROM Ens_Config.Item WHERE Production = :prod AND Name = :item)
 		do ..Check(n>0, "production item """_item_""" in "_prod, .bad)
 	}
+	set n = 0  &sql(SELECT COUNT(*) INTO :n FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = 'FloorLoop Floor' AND TaskStatus_IsComplete = 0)
+	do ..Check(##class(EnsLib.Workflow.RoleDefinition).%ExistsId("FloorLoop Floor"), "Workflow role ""FloorLoop Floor"": "_n_" open tasks in its inbox (one per open line once the production has run)", .bad)
 	new $namespace  set $namespace = "%SYS"
 	for app = "/api/floorloop", "/floorloop", "/01", "/bi" { do ..Check(##class(Security.Applications).Exists(app), "web application "_app, .bad) }
 	write !, $select(bad:bad_" check(s) failed", 1:"ALL OK"), !
@@ -272,7 +277,7 @@ ClassMethod Verify() As %Integer
 ClassMethod JudgeAccess(password As %String = "floorloop", lockDefaults As %Boolean = 0) As %Status
 {
 	new $namespace  set $namespace = "%SYS"
-	set res = "%Ens_Portal:U,%Ens_Dashboard:U,%Ens_MessageHeader:U,%Ens_MessageTrace:U,%Ens_MessageContent:U,%Ens_EventLog:U,%Ens_ProductionConfig:R,%Ens_Queues:R,%Ens_Jobs:R,%Ens_RuleLog:U,%Ens_LookupTables:R,%Ens_SystemDefaultConfig:R,%DB_SC:R,%DB_SCSECONDARY:R"
+	set res = "%DeepSee_Portal:U,%Ens_Portal:U,%Ens_Dashboard:U,%Ens_MessageHeader:U,%Ens_MessageTrace:U,%Ens_MessageContent:U,%Ens_EventLog:U,%Ens_ProductionConfig:R,%Ens_Queues:R,%Ens_Jobs:R,%Ens_RuleLog:U,%Ens_LookupTables:R,%Ens_SystemDefaultConfig:R,%DB_SC:R,%DB_SCSECONDARY:R"
 	if ##class(Security.Roles).Exists("FloorLoopJudge") { kill r  set r("Resources") = res  set sc = ##class(Security.Roles).Modify("FloorLoopJudge", .r) }
 	else { set sc = ##class(Security.Roles).Create("FloorLoopJudge", "Floor Loop demo: read-only look at SCO's production and data", res) }
 	quit:$$$ISERR(sc) sc
@@ -334,6 +339,8 @@ ClassMethod WebApps() As %Status
 		}
 		if $$$ISERR(sc) write "webapp ", a.name, ": ", $system.Status.GetErrorText(sc), !
 	}
+	// SCO's own web app opens the User Portal too, so a Floor Loop Floor member can work the Workflow inbox there
+	if ##class(Security.Applications).Exists("/csp/sc") { kill p  set p("DeepSeeEnabled") = 1  do ##class(Security.Applications).Modify("/csp/sc", .p) }
 	quit $$$OK
 }
 
@@ -359,9 +366,14 @@ ClassMethod Production() As %Status
 	if prodName="" set prodName = "SC.Core.BP.SCDefaultProduction"
 	set prod = ##class(Ens.Config.Production).%OpenId(prodName)
 	quit:'$isobject(prod) $$$ERROR($$$GeneralError, "no production "_prodName)
+	// the Workflow role whose inbox gets one task per open line (the operation below carries the role's name)
+	do ##class(FloorLoop.Interop.Tasks).Role("judge,SuperUser,_SYSTEM,irisowner,admin")
 	set items = $listbuild($listbuild("FloorLoop Weather Feed","FloorLoop.Interop.WeatherService","CallInterval",3600),
 	                       $listbuild("FloorLoop Floor Planner","FloorLoop.Interop.FloorPlanner","",""),
-	                       $listbuild("FloorLoop Issue Operation","FloorLoop.Interop.IssueOperation","",""))
+	                       $listbuild("FloorLoop Issue Operation","FloorLoop.Interop.IssueOperation","",""),
+	                       $listbuild("FloorLoop Floor Tasks","FloorLoop.Interop.FloorTasks","",""),
+	                       $listbuild("FloorLoop Floor","EnsLib.Workflow.Operation","",""),
+	                       $listbuild("FloorLoop Line Feed","FloorLoop.Interop.LineFeed","",""))
 	set changed = 0
 	for i=1:1:$listlength(items) {
 		set it = $list(items, i), name = $list(it,1)

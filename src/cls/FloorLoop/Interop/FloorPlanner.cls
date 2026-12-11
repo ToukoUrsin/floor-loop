@@ -14,6 +14,12 @@ Method OnRequest(pRequest As FloorLoop.Interop.WeatherBatch, Output pResponse As
 	set sc = ..SendRequestSync("FloorLoop Issue Operation", req, .resp)
 	quit:$$$ISERR(sc) sc
 	set pResponse = resp
+	// every open line without a task gets one in SCO's Workflow inbox (FloorLoop Floor Tasks)
+	set p = ##class(FloorLoop.Interop.Tasks).Pending(), it = p.%GetIterator()
+	while it.%GetNext(.i, .t) {
+		set task = ##class(FloorLoop.Interop.OpenTask).%New(), task.LineKey = t.key, task.Subject = t.subject, task.Message = t.message
+		do ..SendRequestAsync("FloorLoop Floor Tasks", task, 0)
+	}
 	quit $$$OK
 }
 

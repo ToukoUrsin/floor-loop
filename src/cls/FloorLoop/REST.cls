@@ -208,11 +208,22 @@ ClassMethod Done(key As %String) As %Status
 	// who on the floor did it (optional, typed once and kept on the device): goes into SCO's resolutionUser and the note
 	set who = $zstrip($translate($extract(body.who, 1, 30), "<>""&\/{}[]", ""), "<>WC")
 	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
+	set r = ..CloseLine(key, by, who, note, ..Host())
+	set:r.http=404 %response.Status = "404 Not Found"
+	write r.body.%ToJSON()
+	quit $$$OK
+}
+
+/// Close the SCO Issues behind one line of the list: from the page or phone (Done), or from the line's task in SCO's Workflow inbox (by = "inbox").
+/// Returns {http, body}.
+ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note As %String = "", host As %String = "") As %DynamicObject
+{
+	set t0 = $zhorolog
 	// find the line in the cached list (the same answer the page shows; rebuilt only when an Issue or the hourly run changes it)
 	// a cache made stale by the last Done is still right about which Issues sit behind a line (closed ones are skipped below)
-	set line = "", stale = $listget($get(^FloorLoop("linesCache", ..Host())), 2)
+	set line = "", stale = $listget($get(^FloorLoop("linesCache", host)), 2)
 	for src = stale, "" {
-		set:src="" src = ..LinesCached(..Host())
+		set:src="" src = ..LinesCached(host)
 		set all = {}.%FromJSON(src), it = all.lines.%GetIterator()
 		while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l, key = l.key  quit } }
 		// a key the list has never had is a 404 at once; a fresh list is built only when there is no cache or the line reads done
@@ -221,14 +232,14 @@ ClassMethod Done(key As %String) As %Status
 		set line = ""
 	}
 	if '$isobject(line) {
-		if ..WasDone(key) { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
-		set %response.Status = "404 Not Found"  write {"error":("no open line "_key), "message":("No line "_key_" on the list. Check the QR code.")}.%ToJSON()  quit $$$OK
+		if ..WasDone(key) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
+		quit {"http":404, "body":{"error":("no open line "_key), "message":("No line "_key_" on the list. Check the QR code.")}}
 	}
-	if line.done { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
+	if line.done quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 	set res = ..Act(line.kind, line.objects, $select(who'="":$extract(who_" ("_by_")", 1, 80), 1:by))
 	set res.key = key, res.kind = line.kind, res.title = line.title, res.issues = line.issues
 	set closed = 0, left = 0, total = 0, it = res.issues.%GetIterator(), fpBefore = ..CacheFP()
-	set comment = $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_$select(who'="":who_" on ", 1:"")_by_")", 1, 500), user = $extract("Floor Loop ("_by_$select(who'="":": "_who, 1:"")_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
+	set comment = $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_$select(who'="":who_" ", 1:"")_$case(by, "inbox":"in SCO's Workflow inbox", :"on "_by)_")", 1, 500), user = $extract("Floor Loop ("_by_$select(who'="":": "_who, 1:"")_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
 	while it.%GetNext(.k, .uid) {
 		set id = ""
 		&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
@@ -242,15 +253,16 @@ ClassMethod Done(key As %String) As %Status
 		else { set left = left + 1 }
 	}
 	// the IRIS BI cube catches up in its own process, so the floor never waits for it
-	if 'closed && ..WasDone(key) { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
+	if 'closed && ..WasDone(key) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 	job ##class(FloorLoop.REST).BuildCube(res.cube)
 	// the list changes in this one line only: patch the cached list, so the next page load needs no rebuild
-	if 'left { do ..PatchDone(..Host(), key, fpBefore, {"note":(comment), "user":(user), "closed":(at), "open":0, "total":(total)}) }
-	else { kill ^FloorLoop("linesCache", ..Host())  job ##class(FloorLoop.REST).WarmLines(..Host()) }
+	if 'left { do ..PatchDone(host, key, fpBefore, {"note":(comment), "user":(user), "closed":(at), "open":0, "total":(total)}) }
+	else { kill ^FloorLoop("linesCache", host)  job ##class(FloorLoop.REST).WarmLines(host) }
+	// the line's task in SCO's Workflow inbox is done too (its business process then finds the Issues closed)
+	if closed && (by '= "inbox") { try { do ##class(FloorLoop.Interop.Tasks).Complete(key, $select(who'="":who, 1:by)) } catch {} }
 	set res.closed = closed, res.ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("line", key, "closed "_closed, res.ms)
-	write res.%ToJSON()
-	quit $$$OK
+	quit {"http":200, "body":(res)}
 }
 
 /// What a Done means in Floor Loop's own tables for one line (its kind and the objects behind it); returns the SCO note and the cube to rebuild.
@@ -570,7 +582,7 @@ ClassMethod LogScan(kind As %String, code As %String, result As %String, ms As %
 {
 	set s = ##class(FloorLoop.Data.Scan).%New()
 	set s.kind = kind, s.code = $extract(code,1,200), s.result = $extract(result,1,400), s.ms = ms
-	set s.agent = $extract($get(%request.CgiEnvs("HTTP_USER_AGENT")),1,300)
+	set s.agent = $select($isobject($get(%request)):$extract($get(%request.CgiEnvs("HTTP_USER_AGENT")),1,300), 1:"SCO Workflow inbox (FloorLoop Floor Tasks)")
 	do s.%Save()
 }
 
