@@ -28,6 +28,9 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/sheet.pdf" Method="GET" Call="Sheet"/>
 <Route Url="/dashboard.pdf" Method="GET" Call="DashboardPDF"/>
 <Route Url="/dashboard.json" Method="GET" Call="DashboardData"/>
+<Route Url="/dashboards.json" Method="GET" Call="Dashboards"/>
+<Route Url="/report.pdf" Method="GET" Call="ReportPDF"/>
+<Route Url="/report.json" Method="GET" Call="ReportData"/>
 <Route Url="/labels.pdf" Method="GET" Call="Labels"/>
 <Route Url="/reset" Method="POST" Call="Reset"/>
 <Route Url="/refresh" Method="POST" Call="Refresh"/>
@@ -420,8 +423,33 @@ ClassMethod Sheet() As %Status
 /// DPI-I-282: any saved IRIS BI dashboard as a PDF; every pivot widget is run now. ?name=Folder/Name.dashboard
 ClassMethod DashboardPDF() As %Status
 {
-	set data = ##class(FloorLoop.BI.Print).Data($get(%request.Data("name",1)))
-	if data.error'="" { set %response.ContentType = "application/json", %response.Status = "404 Not Found"  write data.%ToJSON()  quit $$$OK }
+	quit ..PrintPDF(##class(FloorLoop.BI.Print).Data($get(%request.Data("name",1))))
+}
+
+/// A report built from widgets of any dashboards, in the order given, as a PDF (DPI-I-282: organise widgets on one list or several, print it).
+ClassMethod ReportPDF() As %Status
+{
+	quit ..PrintPDF(##class(FloorLoop.BI.Print).Report($get(%request.Data("w",1)), $get(%request.Data("title",1))))
+}
+
+ClassMethod ReportData() As %Status
+{
+	set data = ##class(FloorLoop.BI.Print).Report($get(%request.Data("w",1)), $get(%request.Data("title",1)))
+	if data.error'="" set %response.Status = "400 Bad Request"
+	write data.%ToJSON()
+	quit $$$OK
+}
+
+/// Every saved IRIS BI dashboard with its widgets: what the report builder on bi.html offers.
+ClassMethod Dashboards() As %Status
+{
+	write ##class(FloorLoop.BI.Print).List().%ToJSON()
+	quit $$$OK
+}
+
+ClassMethod PrintPDF(data As %DynamicObject) As %Status
+{
+	if data.error'="" { set %response.ContentType = "application/json", %response.Status = $select(data.report:"400 Bad Request", 1:"404 Not Found")  write data.%ToJSON()  quit $$$OK }
 	set %response.ContentType = "application/pdf", %response.CharSet = "", %response.NoCharSetConvert = 1
 	do %response.SetHeader("Content-Disposition", "inline; filename="_$translate($piece(data.name,".",1),"/ ","--")_".pdf")
 	set file = ..DashboardFile(data.%ToJSON())

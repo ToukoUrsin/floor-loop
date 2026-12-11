@@ -130,9 +130,18 @@ def dashboard(d):
     pdf.multi_cell(0, 7.5, _txt(d.get("title") or d["name"]), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 8.5); pdf.set_text_color(*MUTED)
     now = dt.datetime.utcnow().strftime("%d %b %Y %H:%M UTC")
-    pdf.multi_cell(0, 4.2, align="L", text=_txt("IRIS BI dashboard %s, printed %s. Each widget's pivot or KPI was run for this print. %s" % (d["name"], now, d.get("description") or "")), new_x="LMARGIN", new_y="NEXT")
+    if d.get("report"):
+        n = sum(1 for w in d.get("widgets", []) if not w.get("pagebreak"))
+        head = "%d widget%s from IRIS BI dashboard%s %s, in the order chosen, printed %s. Each widget's pivot or KPI was run for this print." % (n, "" if n == 1 else "s", "" if len(d.get("from", [])) == 1 else "s", ", ".join(d.get("from", [])), now)
+    else:
+        head = "IRIS BI dashboard %s, printed %s. Each widget's pivot or KPI was run for this print. %s" % (d["name"], now, d.get("description") or "")
+    pdf.multi_cell(0, 4.2, align="L", text=_txt(head), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
-    for w in d.get("widgets", []):
+    ws = list(d.get("widgets", []))
+    while ws and ws[-1].get("pagebreak"): ws.pop()
+    for w in ws:
+        if w.get("pagebreak"):
+            pdf.add_page(); continue
         rows, cols = w.get("rows") or [], w.get("columns") or []
         need = 12 + 5 * len(rows) * (2 if "chart" in (w.get("subtype") or "").lower() else 1)
         if pdf.get_y() + min(need, 80) > 280: pdf.add_page()
