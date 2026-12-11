@@ -120,7 +120,7 @@ def detail(o, short, pnames):
             "%s (%s, due %s)" % (x["shipment"][:4].upper(), _cargo(x["cargo"], pnames, 1), _day(x["eta"])) for x in t[1:])))
     if o["overdue"]:
         bits.append("%d more of their trucks passed their ETA with no arrival in SCO: check receiving first." % o["overdue"])
-    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, %s is the most reliable backup (%d%% late, %d days door to door)." % (
+    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, %s is the most reliable backup (%d%% late, %d days door to door; every supplier in CrunchCo's data ships every part)." % (
         round(100 * o["lateShare"]), o["deliveries"], o["backupName"], round(100 * (o["backupShare"] or 0)), round(o["backupDays"] or 0)))
     return " ".join(bits)
 

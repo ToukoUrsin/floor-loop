@@ -19,6 +19,8 @@ async function get(path, ms = 6000) {
   try { const r = await fetch(path, {signal: c.signal, cache: "no-store"}); if (r.status >= 500) throw new Error(r.status); return await r.json(); }
   finally { clearTimeout(t); }
 }
+// the snapshot is on screen while the server wakes; a Done tapped then waits for it instead of being greyed out
+function waitLive(ms = 90000) { const t0 = Date.now(); return new Promise((ok, no) => { const h = setInterval(() => { if (live) { clearInterval(h); ok(); } else if (Date.now() - t0 > ms) { clearInterval(h); no(new Error("the IRIS server didn't wake up")); } }, 250); }); }
 function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 3200); }
 function setStatus(kind, text) { const s = $("#status"); s.className = "status " + kind; s.querySelector("span").textContent = text; }
 
@@ -66,7 +68,7 @@ function bars(sel, rows, max, ticks, warn, fmt = v => Math.round(v) + "%") {
 function lineHTML(l) {
   const sco = l.sco || {};
   const doneRow = `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(fmtT(l.doneAt)) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a></div>`;
-  const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)"${live ? "" : " disabled"}><button class="btn" data-done="${l.key}"${live ? "" : " disabled"}>Done</button><button class="btn ghost" data-qr="${l.key}"${live ? "" : " disabled"}>QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
+  const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
   return `<li class="${l.kind}${l.done ? " done" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
     <div class="hd"><span class="kind">${KIND[l.kind]}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
     <div class="t">${esc(l.title)}</div>${l.do ? `<div class="do">${esc(l.do)}</div><details class="why"><summary>Why, and the numbers</summary><div class="d">${esc(l.detail)}</div></details>` : `<div class="d">${esc(l.detail)}</div>`}${l.done ? doneRow : openRow}</li>`;
@@ -104,8 +106,10 @@ $("#lines").addEventListener("click", async e => {
   }
   if (b.dataset.done) {
     const key = b.dataset.done, note = b.closest("li").querySelector("input.note")?.value || "";
-    b.disabled = true; b.textContent = "Closing\u2026";
+    b.disabled = true; b.textContent = live ? "Closing\u2026" : "Waiting for IRIS\u2026";
     try {
+      await waitLive();
+      b.textContent = "Closing\u2026";
       const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${j.note}${note ? ". " + note : ""}.`);
@@ -170,7 +174,7 @@ async function checkLot(raw) {
   v.className = "verdict on"; v.innerHTML = '<div class="skel">Checking\u2026</div>';
   let j;
   try {
-    if (live) j = await fetchJ(`${API}/lot?code=${encodeURIComponent(raw)}`);
+    if (live) j = await fetchJ(`${API}/lot?soft=1&code=${encodeURIComponent(raw)}`);
     else { const c = cleanLot(raw); j = snap.lots[c] || {found: false, message: `No lot ${c} in the 09:00 snapshot. Check the 8 characters after LOT on the label.`}; }
   } catch { v.className = "verdict on no"; v.innerHTML = "<p>The server didn't answer. Try again in a few seconds.</p>"; return; }
   if (!j.found && j.isItem && live) {
@@ -261,7 +265,8 @@ async function boot() {
   get("snapshot.json", 4000).then(s => {
     if (live) return;
     snap = s; lines = snap.lines; renderLines(); render(snap.dashboard); chart(snap.weather); edgeTrucks(snap.trucks);
-    setStatus("wait", "Showing the 09:00 snapshot while the IRIS server wakes up (up to a minute)\u2026");
+    // say "snapshot" only when the live answer is really late (a sleeping demo server), not on every load
+    setTimeout(() => { if (!live) setStatus("wait", "Showing the 09:00 snapshot while the IRIS server wakes up (up to a minute)\u2026"); }, 1800);
   }).catch(() => { if (!live) setStatus("wait", "Waking up the IRIS server\u2026"); });
   if (await first) return;
   for (let i = 0; i < 30 && !live; i++) { await new Promise(r => setTimeout(r, 3000)); try { await loadLive(); toast("IRIS is up: everything is live now."); } catch {} }

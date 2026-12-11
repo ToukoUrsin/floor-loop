@@ -88,7 +88,8 @@ ClassMethod Lot(code As %String) As %Status
 	set v = ##class(FloorLoop.FEFO).Verdict(code, $get(%request.Data("gtin",1)))
 	set v.ms = $fnumber(($zhorolog - t0) * 1000, "", 2)
 	do ..LogScan("lot", code, v.verdict, v.ms)
-	if 'v.found set %response.Status = "404 Not Found"
+	// ?soft=1: the web page asks lot-or-item in one box, so a miss there is an answer, not an error
+	if 'v.found, '%request.Get("soft") set %response.Status = "404 Not Found"
 	write v.%ToJSON()
 	quit $$$OK
 }
@@ -170,13 +171,16 @@ ClassMethod Done(key As %String) As %Status
 	set by = $zconvert(body.by, "L")  set:'$listfind($listbuild("web", "phone", "qr", "sheet"), by) by = "floor"
 	set note = $translate($zstrip(body.note, "<>W"), "<>", "")
 	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
-	set key = ..Canon(key)
-	set res = {}.%FromJSON(..DoneJSON(key, by))
-	if res.already { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
-	if res.error'="" {
+	// find the line in the cached list (the same answer the page shows; rebuilt only when an Issue or the hourly run changes it)
+	set all = {}.%FromJSON(..LinesCached(..Host())), it = all.lines.%GetIterator(), line = ""
+	while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l, key = l.key  quit } }
+	if '$isobject(line) {
 		if ..WasDone(key) { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
-		set %response.Status = "404 Not Found"  write {"error":(res.error), "message":("No line "_key_" on the list. Check the QR code.")}.%ToJSON()  quit $$$OK
+		set %response.Status = "404 Not Found"  write {"error":("no open line "_key), "message":("No line "_key_" on the list. Check the QR code.")}.%ToJSON()  quit $$$OK
 	}
+	if line.done { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
+	set res = {}.%FromJSON(..ActJSON(line.kind, line.objects.%ToJSON(), by))
+	set res.key = key, res.kind = line.kind, res.title = line.title, res.issues = line.issues
 	set closed = 0, it = res.issues.%GetIterator()
 	while it.%GetNext(.k, .uid) {
 		set id = ""
@@ -188,48 +192,46 @@ ClassMethod Done(key As %String) As %Status
 		set sc = ##class(SC.Core.API.KPI.IssueApiImpl).closeIssueWithComment(issue, $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_by_")", 1, 500))
 		if $$$ISOK(sc) { set closed = closed + 1, issue.closeTime = $zdatetime($ztimestamp, 3, 1, 3), issue.resolutionUser = $extract("Floor Loop ("_by_")", 1, 50)  do issue.%Save() }
 	}
-	do ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
+	// the IRIS BI cube catches up in its own process, so the floor never waits for it
+	job ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
 	set res.closed = closed, res.ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("line", key, "closed "_closed, res.ms)
 	write res.%ToJSON()
 	quit $$$OK
 }
 
-ClassMethod DoneJSON(key As %String, by As %String) As %String [ Language = python ]
+/// What a Done means in Floor Loop's own tables for one line (its kind and the objects behind it); returns the SCO note and the cube to rebuild.
+ClassMethod ActJSON(kind As %String, objects As %String, by As %String) As %String [ Language = python ]
 {
-import json, datetime as dt, floorloop.lines as L, floorloop.db as db
-line = next((l for l in L.build("") if l["key"] == key), None)
-if not line:
-    return json.dumps({"error": "no open line " + key})
-if line["done"]:
-    return json.dumps({"already": True, "key": key})
+import json, datetime as dt, floorloop.db as db
+objs = json.loads(objects or "[]")
 now = dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
-if line["kind"] == "truck":
-    for o in line["objects"]:
+if kind == "truck":
+    for o in objs:
         db.run("UPDATE FloorLoop_Data.Truck SET action = 'kept wrapped', actionAt = ?, actionBy = ? WHERE shipment = ?", now, by, o)
     note, cube = "will keep the load wrapped on arrival", "FloorLoopTruck"
-elif line["kind"] == "supplier":
-    for o in line["objects"]:
+elif kind == "supplier":
+    for o in objs:
         db.run("UPDATE FloorLoop_Data.SupplierCall SET action = 'called', actionAt = ?, actionBy = ? WHERE supplierId = ?", now, by, o)
     note, cube = "supplier called about the late trucks", "FloorLoopSupplierCall"
-elif line["kind"] == "damp":
-    for o in line["objects"]:
+elif kind == "damp":
+    for o in objs:
         db.run("UPDATE FloorLoop_Data.Damp SET action = 'doors shut', actionAt = ?, actionBy = ? WHERE site = ?", now, by, o)
     note, cube = "dock doors kept shut and stock moved away from them", "FloorLoopSite"
-elif line["kind"] == "late":
-    for o in line["objects"]:
+elif kind == "late":
+    for o in objs:
         db.run("UPDATE FloorLoop_Data.LateShip SET action = 'shipped and confirmed', actionAt = ?, actionBy = ? WHERE site = ?", now, by, o)
     note, cube = "late orders picked first and deliveries confirmed with the carriers", "FloorLoopSite"
-elif line["kind"] == "store":
-    for o in line["objects"]:
+elif kind == "store":
+    for o in objs:
         db.run("UPDATE FloorLoop_Data.Promise SET action = 'store called', actionAt = ?, actionBy = ? WHERE salesOrder = ?", now, by, o)
     note, cube = "store called about the delivery date", "FloorLoopPromise"
 else:
-    for o in line["objects"]:
+    for o in objs:
         db.run("DELETE FROM FloorLoop_Data.LotAction WHERE lot = ?", o)
         db.run("INSERT INTO FloorLoop_Data.LotAction (lot, action, actionAt, actionBy) VALUES (?, 'pulled', ?, ?)", o, now, by)
     note, cube = "lots pulled from the pick face", "FloorLoopLot"
-return json.dumps({"key": key, "kind": line["kind"], "title": line["title"], "issues": line["issues"], "note": note, "cube": cube})
+return json.dumps({"note": note, "cube": cube})
 }
 
 /// Changes whenever a Floor Loop Issue opens or closes, or the hourly run reruns: what the cached answers are keyed on.
