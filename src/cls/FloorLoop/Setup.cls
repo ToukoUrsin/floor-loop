@@ -337,6 +337,21 @@ ClassMethod WebApps() As %Status
 	quit $$$OK
 }
 
+/// The Live setting of the production's FloorLoop Weather Feed (0 when unset): /refresh runs with the same weather source as the hourly run.
+ClassMethod FeedLive() As %Boolean
+{
+	set prodName = ##class(Ens.Director).GetActiveProductionName()
+	if prodName="" set prodName = "SC.Core.BP.SCDefaultProduction"
+	set prod = ##class(Ens.Config.Production).%OpenId(prodName)
+	quit:'$isobject(prod) 0
+	for j=1:1:prod.Items.Count() {
+		set item = prod.Items.GetAt(j)
+		continue:item.Name'="FloorLoop Weather Feed"
+		for k=1:1:item.Settings.Count() { set s = item.Settings.GetAt(k)  return:s.Name="Live" +s.Value }
+	}
+	quit 0
+}
+
 /// Adds the Floor Loop items to SCO's own production (SC.Core.BP.SCDefaultProduction): weather feed, planner, issue operation.
 ClassMethod Production() As %Status
 {

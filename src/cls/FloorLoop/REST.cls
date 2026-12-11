@@ -442,7 +442,7 @@ ClassMethod Reset() As %Status
 
 ClassMethod Refresh() As %Status
 {
-	write ##class(FloorLoop.Setup).Refresh(1).%ToJSON()
+	write ##class(FloorLoop.Setup).Refresh(##class(FloorLoop.Setup).FeedLive()).%ToJSON()
 	quit $$$OK
 }
 
