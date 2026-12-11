@@ -254,7 +254,7 @@ async function proof() {
 }
 
 async function loadLive() {
-  const [d, l, w, st] = await Promise.all([get(API + "/dashboard"), get(API + "/lines"), get(API + "/weather").catch(() => null), get(API + "/stats").catch(() => null)]);
+  const [d, l, w, st] = await Promise.all([get(API + "/dashboard", 20000), get(API + "/lines", 20000), get(API + "/weather").catch(() => null), get(API + "/stats").catch(() => null)]);
   lines = l.lines; reopenMin = l.reopenMinutes || 0; live = true; renderLines(); render(d); if (w) chart(w); if (st) edgeTrucks(st.trucks);
   $("#reopen").textContent = reopenMin ? `On this public demo a line marked done reopens by itself after ${reopenMin} minutes.` : "";
   setStatus("live", "Live from IRIS: SCO KPIs and Issues as of now");

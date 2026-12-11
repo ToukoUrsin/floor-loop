@@ -140,6 +140,11 @@ ClassMethod LinesCached(host As %String) As %String
 	quit json
 }
 
+ClassMethod WarmLines(host As %String)
+{
+	do ..LinesCached(host)
+}
+
 /// Fill the caches once (the demo image does this at build time, so a machine waking from idle answers at once).
 ClassMethod Prewarm(host As %String) As %Status
 {
@@ -204,6 +209,8 @@ ClassMethod Done(key As %String) As %Status
 	// the IRIS BI cube catches up in its own process, so the floor never waits for it
 	if 'closed && ..WasDone(key) { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
 	job ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
+	// rebuild the list once in the background, so the next page load reads it from the cache
+	job ##class(FloorLoop.REST).WarmLines(..Host())
 	set res.closed = closed, res.ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("line", key, "closed "_closed, res.ms)
 	write res.%ToJSON()
