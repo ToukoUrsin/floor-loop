@@ -253,14 +253,29 @@ ClassMethod Undo(key As %String) As %Status
 	if '$isobject(line) { set %response.Status = "404 Not Found"  write {"error":("no line "_key), "message":("No line "_key_" on the list.")}.%ToJSON()  quit $$$OK }
 	if 'line.done { write {"key":(line.key), "already":true, "message":("Line "_line.n_" is open already.")}.%ToJSON()  quit $$$OK }
 	set res = {}.%FromJSON(##class(FloorLoop.Setup).UndoPy(line.kind, line.objects.%ToJSON()))
+	// the same SCO Issues open again: what the Done wrote on them stays in the resolution note, after the reopening
+	set at = $zdatetime($ztimestamp, 3, 1, 3), it = line.issues.%GetIterator(), res.issues = []
+	while it.%GetNext(.k, .uid) {
+		set id = ""
+		&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
+		continue:SQLCODE
+		set issue = ##class(SC.Data.Issue).%OpenId(id)
+		continue:'$isobject(issue)||(issue.status="open")
+		set issue.resolutionNote = $extract("Reopened "_$translate($piece(at,".",1),"T"," ")_" UTC with Undo on the page. Before that: "_issue.resolutionNote, 1, 512)
+		set issue.status = "open", issue.closeTime = "", issue.resolutionUser = "", issue.lastUpdatedTime = at
+		do issue.%Save()
+		do res.issues.%Push(uid)
+	}
+	set ^FloorLoop("building", res.cube) = ..Now()
 	do ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
+	kill ^FloorLoop("building", res.cube)
 	set issues = {}.%FromJSON(##class(FloorLoop.Setup).RaiseIssues())
 	kill ^FloorLoop("linesCache", host)
 	// the inbox task comes back in its own process, so the floor never waits for it
 	job ##class(FloorLoop.Interop.Tasks).OpenAll()
 	set ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("undo", line.key, "reopened "_res.n, ms)
-	write {"key":(line.key), "reopened":(res.n), "message":("Line "_line.n_" is open again and SCO raised its Issue again."), "ms":(ms)}.%ToJSON()
+	write {"key":(line.key), "reopened":(res.n), "issues":(res.issues), "message":("Line "_line.n_" is open again: SCO reopened its "_$select(res.issues.%Size()=1:"Issue", 1:res.issues.%Size()_" Issues")_"."), "ms":(ms)}.%ToJSON()
 	quit $$$OK
 }
 

@@ -115,6 +115,7 @@ ClassMethod ReopenPy(m As %Integer) As %String [ Language = python ]
 {
 import json, datetime as dt, floorloop.db as db
 cut = (dt.datetime.utcnow() - dt.timedelta(minutes=int(m))).strftime("%Y-%m-%d %H:%M:%S")
+now = dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
 T = [("FloorLoop_Data.Truck", "shipment", "FloorLoopTrucksToHold", "FloorLoopTruck"),
      ("FloorLoop_Data.Promise", "salesOrder", "FloorLoopPromisesAtRisk", "FloorLoopPromise"),
      ("FloorLoop_Data.SupplierCall", "supplierId", "FloorLoopSuppliersToCall", "FloorLoopSupplierCall"),
@@ -129,13 +130,16 @@ for t, k, kpi, cube in T:
             db.run("DELETE FROM FloorLoop_Data.LotAction WHERE lot = ?", key)
         else:
             db.run("UPDATE %s SET action = NULL, actionAt = NULL, actionBy = NULL WHERE %s = ?" % (t, k), key)
-        db.run("DELETE FROM SC_Data.Issue WHERE triggerObjectId = ? AND impactedObjectId = ? AND status <> 'open'", kpi, key)
+        # the same Issues open again, keeping what the Done wrote on them
+        db.run("UPDATE SC_Data.Issue SET status = 'open', closeTime = NULL, resolutionUser = NULL, lastUpdatedTime = ?, "
+               "resolutionNote = SUBSTRING(? || resolutionNote, 1, 512) WHERE triggerObjectId = ? AND impactedObjectId = ? AND status <> 'open'",
+               now, "Reopened %s UTC: the public demo reopens a done line after %d minutes. Before that: " % (now, int(m)), kpi, key)
     if keys:
         n += len(keys); cubes.append(cube)
 return json.dumps({"n": n, "cubes": cubes})
 }
 
-/// One line's Done undone: its floor action is forgotten and its closed SCO Issues go, so the next issue update raises them again.
+/// One line's Done undone: its floor action is forgotten (REST.Undo reopens its SCO Issues, keeping what was written on them).
 ClassMethod UndoPy(kind As %String, objs As %String) As %String [ Language = python ]
 {
 import json, floorloop.db as db
@@ -151,7 +155,6 @@ for key in json.loads(objs):
         db.run("DELETE FROM FloorLoop_Data.LotAction WHERE lot = ?", key)
     else:
         db.run("UPDATE %s SET action = NULL, actionAt = NULL, actionBy = NULL WHERE %s = ?" % (t, k), key)
-    db.run("DELETE FROM SC_Data.Issue WHERE triggerObjectId = ? AND impactedObjectId = ? AND status <> 'open'", kpi, key)
     n += 1
 return json.dumps({"n": n, "cube": cube})
 }
