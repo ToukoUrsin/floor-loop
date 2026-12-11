@@ -216,6 +216,10 @@ elif line["kind"] == "damp":
     for o in line["objects"]:
         db.run("UPDATE FloorLoop_Data.Damp SET action = 'doors shut', actionAt = ?, actionBy = ? WHERE site = ?", now, by, o)
     note, cube = "dock doors kept shut and stock moved away from them", "FloorLoopSite"
+elif line["kind"] == "late":
+    for o in line["objects"]:
+        db.run("UPDATE FloorLoop_Data.LateShip SET action = 'shipped and confirmed', actionAt = ?, actionBy = ? WHERE site = ?", now, by, o)
+    note, cube = "late orders picked first and deliveries confirmed with the carriers", "FloorLoopSite"
 elif line["kind"] == "store":
     for o in line["objects"]:
         db.run("UPDATE FloorLoop_Data.Promise SET action = 'store called', actionAt = ?, actionBy = ? WHERE salesOrder = ?", now, by, o)
@@ -233,7 +237,14 @@ ClassMethod Fingerprint() As %String
 {
 	set c = 0, m = ""
 	&sql(SELECT COUNT(*), MAX(lastUpdatedTime) INTO :c, :m FROM SC_Data.Issue WHERE triggerObjectId %STARTSWITH 'FloorLoop')
-	quit c_"|"_m_"|"_$get(^FloorLoop("lastRun"))_"|"_##class(FloorLoop.Util).AsOf()_"|"_$get(^FloorLoop("weatherSource"))
+	// the hourly run rewrites the planner's tables; a rerun on the same data leaves the same sums, so the caches hold
+	set (s1, s2, s3, s4, s5) = ""
+	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(atStake),2) INTO :s1 FROM FloorLoop_Data.SupplierCall)
+	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(odds),3) INTO :s2 FROM FloorLoop_Data.Promise)
+	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(atStake),2)||'/'||SUM(hours) INTO :s3 FROM FloorLoop_Data.Damp)
+	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(wrapHours),2)||'/'||ROUND(SUM(margin),2) INTO :s4 FROM FloorLoop_Data.Truck)
+	&sql(SELECT COUNT(*)||'/'||SUM(fromStock)||'/'||SUM(confirm)||'/'||ROUND(SUM(atStake),2) INTO :s5 FROM FloorLoop_Data.LateShip)
+	quit c_"|"_m_"|"_s1_"|"_s2_"|"_s3_"|"_s4_"|"_s5_"|"_##class(FloorLoop.Util).AsOf()_"|"_$get(^FloorLoop("weatherSource"))
 }
 
 /// GET /dashboard : the SCO Business KPI values the web app shows (read through SCO's own KPI API class)
@@ -249,7 +260,7 @@ ClassMethod DashboardJSON() As %String
 	set fp = ..Fingerprint()
 	if (fp = $get(^FloorLoop("dashCache", "fp"))) && ($get(^FloorLoop("dashCache", "json")) '= "") quit ^FloorLoop("dashCache", "json")
 	set out = {}
-	for name = "FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopRevenue" {
+	for name = "FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopLateToShip","FloorLoopRevenue" {
 		do out.%Set(name, ..KpiValue(name, $case(name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"")))
 	}
 	set out.asOf = ##class(FloorLoop.Util).AsOf()

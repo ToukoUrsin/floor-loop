@@ -15,7 +15,7 @@ from fpdf import FPDF
 from . import config, db, lines as L, gs1
 
 INK = (17, 17, 17); MUTED = (110, 110, 110); RULE = (225, 225, 225)
-KIND = {"supplier": "CALL SUPPLIER", "store": "CALL STORE", "lot": "PULL LOTS", "damp": "DAMP AIR", "truck": "TRUCK"}
+KIND = {"supplier": "CALL SUPPLIER", "store": "CALL STORE", "late": "LATE ORDERS", "lot": "PULL LOTS", "damp": "DAMP AIR", "truck": "TRUCK"}
 WHEN = {"today": "Today", "monday": "Monday 14 Dec"}
 
 def _qr_png(data):

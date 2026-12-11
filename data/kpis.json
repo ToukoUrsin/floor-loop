@@ -80,6 +80,32 @@
   }
  },
  {
+  "name": "FloorLoopLateToShip",
+  "label": "Late store orders to ship or confirm",
+  "description": "Floor Loop: late store orders stock can ship now, or whose truck is past its ETA with no arrival",
+  "type": "DeepSee",
+  "baseObject": "Location",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 1,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopSite",
+   "valueType": "raw",
+   "kpiConditions": [
+    "[LateShip].[H1].[LateShip].&[Ship]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "site",
+     "label": "Site",
+     "cubeDimension": "[Site].[H1].[Site]"
+    }
+   ]
+  }
+ },
+ {
   "name": "FloorLoopTrucksToHold",
   "label": "Inbound trucks that will sweat",
   "description": "Floor Loop: cartons on this truck will be colder than the dock dew point; keep the load wrapped",

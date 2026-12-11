@@ -5,9 +5,9 @@
 Class FloorLoop.Setup
 {
 
-Parameter KPIS = "FloorLoopSupplierLate,FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopRHAlarmTrucks,FloorLoopLotsToPull,FloorLoopExpiringPct,FloorLoopPromisesAtRisk,FloorLoopLateOrders,FloorLoopRevenue";
+Parameter KPIS = "FloorLoopSupplierLate,FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopRHAlarmTrucks,FloorLoopLotsToPull,FloorLoopExpiringPct,FloorLoopPromisesAtRisk,FloorLoopLateOrders,FloorLoopLateToShip,FloorLoopRevenue";
 
-Parameter ISSUEKPIS = "FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopLotsToPull,FloorLoopPromisesAtRisk";
+Parameter ISSUEKPIS = "FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopLotsToPull,FloorLoopPromisesAtRisk,FloorLoopLateToShip";
 
 Parameter CUBES = "FloorLoopSupplier,FloorLoopSupplierCall,FloorLoopSite,FloorLoopTruck,FloorLoopLot,FloorLoopPromise,FloorLoopRevenue";
 
@@ -37,6 +37,7 @@ ClassMethod Run(force As %Boolean = 0, live As %Boolean = 1) As %Status
 		do ..Log("damp: "_..Damp())
 		do ..Log("suppliers: "_..Suppliers())
 		do ..Log("promises: "_..Promises())
+		do ..Log("late orders: "_..Late())
 		do ..BuildCubes()
 		do ..Log("kpis: "_..CreateKPIs())
 		do ..Log("issues: "_..RaiseIssues())
@@ -82,6 +83,7 @@ ClassMethod Reset() As %String
 	&sql(UPDATE FloorLoop_Data.Promise SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(UPDATE FloorLoop_Data.SupplierCall SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(UPDATE FloorLoop_Data.Damp SET action = NULL, actionAt = NULL, actionBy = NULL)
+	&sql(UPDATE FloorLoop_Data.LateShip SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(DELETE FROM FloorLoop_Data.LotAction)
 	&sql(DELETE FROM FloorLoop_Data.Scan)
 	set list = $listfromstring(..#ISSUEKPIS)
@@ -113,6 +115,7 @@ T = [("FloorLoop_Data.Truck", "shipment", "FloorLoopTrucksToHold", "FloorLoopTru
      ("FloorLoop_Data.Promise", "salesOrder", "FloorLoopPromisesAtRisk", "FloorLoopPromise"),
      ("FloorLoop_Data.SupplierCall", "supplierId", "FloorLoopSuppliersToCall", "FloorLoopSupplierCall"),
      ("FloorLoop_Data.Damp", "site", "FloorLoopDampAir", "FloorLoopSite"),
+     ("FloorLoop_Data.LateShip", "site", "FloorLoopLateToShip", "FloorLoopSite"),
      ("FloorLoop_Data.LotAction", "lot", "FloorLoopLotsToPull", "FloorLoopLot")]
 n = 0; cubes = []
 for t, k, kpi, cube in T:
@@ -163,6 +166,12 @@ ClassMethod Promises() As %String [ Language = python ]
 {
 import json, floorloop.promise as P
 return json.dumps(P.refresh())
+}
+
+ClassMethod Late() As %String [ Language = python ]
+{
+import json, floorloop.late as L
+return json.dumps(L.refresh(), default=str)
 }
 
 ClassMethod BuildCubes()

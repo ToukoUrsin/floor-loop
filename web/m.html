@@ -24,7 +24,10 @@
   .m .back{font-size:14px;color:var(--muted)}
   .m .do{font-size:18px;line-height:1.4;color:var(--ink);margin:0 0 8px}
   .m details.why{margin:0 0 20px}
-  .m details.why summary{font-size:15px;color:var(--muted);cursor:pointer;min-height:44px;display:flex;align-items:center}
+  .m details.why summary{font-size:15px;color:var(--muted);cursor:pointer;min-height:44px;display:flex;align-items:center;gap:8px;list-style:none}
+  .m details.why summary::-webkit-details-marker{display:none}
+  .m details.why summary::before{content:"";width:7px;height:7px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+  .m details.why[open] summary::before{transform:rotate(45deg)}
   .m details.why .d{margin:4px 0 0}
 </style>
 </head>
@@ -34,6 +37,6 @@
   <main id="main" aria-live="polite"><div class="skel" style="height:34px;width:70%;margin-bottom:14px"></div><div class="skel" style="height:90px"></div></main>
   <a class="back" href="./">Open the whole list</a>
 </div>
-<script src="m.js?v=10"></script>
+<script src="m.js?v=11"></script>
 </body>
 </html>

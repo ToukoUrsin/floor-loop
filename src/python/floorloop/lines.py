@@ -7,7 +7,8 @@ from . import config, db, gs1, money
 
 KPI_SUPPLIER = "FloorLoopSuppliersToCall"; KPI_DAMP = "FloorLoopDampAir"
 KPI_TRUCK = "FloorLoopTrucksToHold"; KPI_LOT = "FloorLoopLotsToPull"; KPI_PROMISE = "FloorLoopPromisesAtRisk"
-KPIS = (KPI_SUPPLIER, KPI_PROMISE, KPI_LOT, KPI_DAMP, KPI_TRUCK)
+KPI_LATE = "FloorLoopLateToShip"
+KPIS = (KPI_SUPPLIER, KPI_PROMISE, KPI_LATE, KPI_LOT, KPI_DAMP, KPI_TRUCK)
 
 def _day(ts):
     d = dt.datetime.strptime(str(ts)[:16], "%Y-%m-%d %H:%M")
@@ -23,7 +24,7 @@ def _n(k, word, plural=None):
 def issues():
     """The Floor Loop Issues in SCO that are open, or that the floor closed from Floor Loop."""
     rows = db.q("SELECT uid, triggerObjectId, impactedObjectId, status, closeTime, lastUpdatedTime, resolutionNote, resolutionUser, recordCreatedTime FROM SC_Data.Issue "
-                "WHERE triggerObjectId IN (?,?,?,?,?) AND (status = 'open' OR resolutionNote %STARTSWITH 'Floor Loop')", *KPIS)
+                "WHERE triggerObjectId IN (" + ",".join("?" * len(KPIS)) + ") AND (status = 'open' OR resolutionNote %STARTSWITH 'Floor Loop')", *KPIS)
     by = collections.defaultdict(list)
     for r in rows:
         by[r["triggerObjectId"]].append(r)
@@ -75,6 +76,12 @@ def build(host=""):
                            _store_detail(items), sum(float(p["orderValue"] or 0) for p, _ in items), [i for _, i in items],
                            [p["salesOrder"] for p, _ in items], {"orders": n, "minOdds": min(float(p["odds"]) for p, _ in items)},
                            "Offer a new date or a split delivery: %s." % _odds_phrase([float(p["odds"]) for p, _ in items])))
+    # 2b. store orders already past their date: ship what stock covers, confirm the deliveries SCO never saw arrive (today)
+    for r in db.q("SELECT site, orders, fromStock, waiting, onRoad, confirm, atStake, title, doLine, detail FROM FloorLoop_Data.LateShip"):
+        iss = [i for i in by[KPI_LATE] if i["impactedObjectId"] == r["site"]]
+        if not iss or not r["title"]: continue
+        lines.append(_line("O-" + r["site"], "late", "today", r["title"], r["detail"], r["atStake"], iss, [r["site"]],
+                           {"orders": r["orders"], "fromStock": r["fromStock"], "waiting": r["waiting"], "onRoad": r["onRoad"], "confirm": r["confirm"]}, r["doLine"]))
     # 3. lots to pull (today), grouped by item
     lots = {r["uid"]: r for r in db.q("SELECT uid, productId, lotNumber, expirationDate, quantity FROM SC_Data.ProductInventory")}
     prod = collections.defaultdict(list)

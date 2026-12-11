@@ -134,6 +134,14 @@ ClassMethod SiteDamp(uid As %String) As %String
 	quit $select(a'="":"Handled", 1:"Damp")
 }
 
+ClassMethod SiteLate(uid As %String) As %String
+{
+	&sql(SELECT ship, action INTO :s, :a FROM FloorLoop_Data.LateShip WHERE site = :uid)
+	if SQLCODE quit "None"
+	if 's quit "Nothing to ship"
+	quit $select(a'="":"Handled", 1:"Ship")
+}
+
 ClassMethod SiteDampHours(uid As %String) As %Integer
 {
 	&sql(SELECT hours INTO :h FROM FloorLoop_Data.Damp WHERE site = :uid)

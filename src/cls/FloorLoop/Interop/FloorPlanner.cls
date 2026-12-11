@@ -10,6 +10,7 @@ Method OnRequest(pRequest As FloorLoop.Interop.WeatherBatch, Output pResponse As
 	set req.damp = ##class(FloorLoop.Setup).Damp()
 	set req.suppliers = ##class(FloorLoop.Setup).Suppliers()
 	set req.promises = ##class(FloorLoop.Setup).Promises()
+	set req.late = ##class(FloorLoop.Setup).Late()
 	set sc = ..SendRequestSync("FloorLoop Issue Operation", req, .resp)
 	quit:$$$ISERR(sc) sc
 	set pResponse = resp

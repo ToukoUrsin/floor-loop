@@ -1,380 +1,388 @@
 {
- "asOf": "2026-12-11 09:00",
- "sweat": {
-  "inTransit": 110,
-  "hold": 7,
-  "watch": 0,
-  "rhRule": 48,
-  "marginMin": 1.3,
-  "marginMax": 2.4,
-  "weatherHours": 27950,
-  "weatherPoints": 25
- },
- "lots": {
-  "inStock": 119,
-  "dontShip": 62,
-  "items": 15
- },
- "promise": {
-  "due7d": 149,
-  "atRisk": 24,
-  "stores": 9,
-  "cases": 2035,
-  "missedShare": 58.7,
-  "callShare": 20,
-  "with": {
-   "hit": 87.7,
-   "ci": [
-    84.8,
-    91.6
-   ],
-   "auc": 0.764,
-   "aucCi": [
-    0.744,
-    0.785
-   ]
+  "asOf": "2026-12-11 09:00",
+  "sweat": {
+    "inTransit": 110,
+    "hold": 7,
+    "watch": 0,
+    "rhRule": 48,
+    "marginMin": 1.3,
+    "marginMax": 2.4,
+    "weatherHours": 27950,
+    "weatherPoints": 25
   },
-  "without": {
-   "hit": 71.5,
-   "ci": [
-    66.6,
-    75.7
-   ],
-   "auc": 0.686,
-   "rule": "days of slack to the committed date"
+  "lots": {
+    "inStock": 119,
+    "dontShip": 62,
+    "items": 15
   },
-  "overdue": {
-   "hit": 68.1
+  "promise": {
+    "due7d": 149,
+    "atRisk": 24,
+    "stores": 9,
+    "cases": 2035,
+    "missedShare": 58.7,
+    "callShare": 20,
+    "with": {
+      "hit": 87.7,
+      "ci": [
+        84.8,
+        91.6
+      ],
+      "auc": 0.764,
+      "aucCi": [
+        0.744,
+        0.785
+      ]
+    },
+    "without": {
+      "hit": 71.5,
+      "ci": [
+        66.6,
+        75.7
+      ],
+      "auc": 0.686,
+      "rule": "days of slack to the committed date"
+    },
+    "overdue": {
+      "hit": 68.1
+    },
+    "unshipped": {
+      "hit": 60
+    },
+    "gain": {
+      "points": 16.2,
+      "ci": [
+        13,
+        20.9
+      ]
+    }
   },
-  "unshipped": {
-   "hit": 60.0
+  "suppliers": {
+    "withLateDeliveries": 6,
+    "toCall": 4,
+    "lateTrucksAhead": 14,
+    "lateShare": {
+      "Cocoa Ridge Chocolatiers": 33,
+      "Golden Oven Bakery": 44,
+      "Harvest Hollow Nut Co.": 39,
+      "North Pole Confections": 45,
+      "Prairie Crunch Snacks": 43,
+      "Ribbon & Box Packaging": 40
+    },
+    "pooledLate": 40,
+    "lines": [
+      {
+        "title": "Call Golden Oven Bakery: 3 trucks late",
+        "atStake": 13104.36
+      },
+      {
+        "title": "Call Prairie Crunch Snacks: 5 trucks late",
+        "atStake": 13432.5
+      },
+      {
+        "title": "Call Cocoa Ridge Chocolatiers: 2 trucks late",
+        "atStake": 7052.5
+      },
+      {
+        "title": "Call North Pole Confections: 2 trucks late",
+        "atStake": 3635
+      }
+    ]
   },
-  "gain": {
-   "points": 16.2,
-   "ci": [
-    13.0,
-    20.9
-   ]
+  "damp": {
+    "spellFrom": "2026-12-14 01:00:00",
+    "spellTo": "2026-12-15 05:00:00",
+    "hours": 29,
+    "maxRH": 99,
+    "maxDewC": 13.2,
+    "indoorRH": 89,
+    "weatherSource": "bundled snapshot (2026-12-11T01:44Z)",
+    "lines": [
+      {
+        "title": "Damp air at the dock Mon 14 Dec 1:00 to Tue 15 Dec 5:00: keep doors shut",
+        "atStake": 17333
+      }
+    ]
+  },
+  "atStake": {
+    "supplier": 37224,
+    "store": 2954,
+    "lot": 369162,
+    "damp": 17333,
+    "truck": 17333
+  },
+  "kpis": {
+    "FloorLoopSupplierLate": [
+      {
+        "label": "Cocoa Ridge Chocolatiers",
+        "value": 33,
+        "details": {
+          "rawValue": 91,
+          "baseValue": 276
+        }
+      },
+      {
+        "label": "Golden Oven Bakery",
+        "value": 44,
+        "details": {
+          "rawValue": 127,
+          "baseValue": 292
+        }
+      },
+      {
+        "label": "Harvest Hollow Nut Co.",
+        "value": 39,
+        "details": {
+          "rawValue": 99,
+          "baseValue": 259
+        }
+      },
+      {
+        "label": "North Pole Confections",
+        "value": 45,
+        "details": {
+          "rawValue": 135,
+          "baseValue": 304
+        }
+      },
+      {
+        "label": "Prairie Crunch Snacks",
+        "value": 43,
+        "details": {
+          "rawValue": 114,
+          "baseValue": 267
+        }
+      },
+      {
+        "label": "Ribbon & Box Packaging",
+        "value": 40,
+        "details": {
+          "rawValue": 107,
+          "baseValue": 269
+        }
+      }
+    ],
+    "FloorLoopSuppliersToCall": [
+      {
+        "label": "kpi",
+        "value": 4
+      }
+    ],
+    "FloorLoopDampAir": [
+      {
+        "label": "kpi",
+        "value": 1
+      }
+    ],
+    "FloorLoopTrucksToHold": [
+      {
+        "label": "kpi",
+        "value": 7
+      }
+    ],
+    "FloorLoopRHAlarmTrucks": [
+      {
+        "label": "kpi",
+        "value": 48
+      }
+    ],
+    "FloorLoopLotsToPull": [
+      {
+        "label": "kpi",
+        "value": 62
+      }
+    ],
+    "FloorLoopExpiringPct": [
+      {
+        "label": "Butter Sugar Cookies (12 ct)",
+        "value": 67,
+        "details": {
+          "rawValue": 18894,
+          "baseValue": 28294
+        }
+      },
+      {
+        "label": "Candy Canes (12 ct)",
+        "value": 0,
+        "details": {
+          "rawValue": 0,
+          "baseValue": 70
+        }
+      },
+      {
+        "label": "Caramel Popcorn Tin",
+        "value": 68,
+        "details": {
+          "rawValue": 4235,
+          "baseValue": 6275
+        }
+      },
+      {
+        "label": "Chocolate Covered Pretzels (8 oz)",
+        "value": 33,
+        "details": {
+          "rawValue": 4040,
+          "baseValue": 12599
+        }
+      },
+      {
+        "label": "Cranberry Granola Bars (6 ct)",
+        "value": 85,
+        "details": {
+          "rawValue": 11012,
+          "baseValue": 12972
+        }
+      },
+      {
+        "label": "Dark Chocolate Santas",
+        "value": 61,
+        "details": {
+          "rawValue": 590,
+          "baseValue": 970
+        }
+      },
+      {
+        "label": "Gift Basket & Wrap Set",
+        "value": 64,
+        "details": {
+          "rawValue": 4056,
+          "baseValue": 6346
+        }
+      },
+      {
+        "label": "Gingerbread Cookies (10 ct)",
+        "value": 68,
+        "details": {
+          "rawValue": 480,
+          "baseValue": 713
+        }
+      },
+      {
+        "label": "Gingerbread House Kit",
+        "value": 70,
+        "details": {
+          "rawValue": 1116,
+          "baseValue": 1596
+        }
+      },
+      {
+        "label": "Honey Roasted Cashews (8 oz)",
+        "value": 71,
+        "details": {
+          "rawValue": 2069,
+          "baseValue": 2929
+        }
+      },
+      {
+        "label": "Hot Cocoa Mix (6 pk)",
+        "value": 69,
+        "details": {
+          "rawValue": 3760,
+          "baseValue": 5522
+        }
+      },
+      {
+        "label": "Milk Chocolate Truffles (12 ct)",
+        "value": 35,
+        "details": {
+          "rawValue": 6120,
+          "baseValue": 17688
+        }
+      },
+      {
+        "label": "Mixed Holiday Nuts (16 oz)",
+        "value": 50,
+        "details": {
+          "rawValue": 3850,
+          "baseValue": 7797
+        }
+      },
+      {
+        "label": "Peppermint Bark (8 oz)",
+        "value": 50,
+        "details": {
+          "rawValue": 3889,
+          "baseValue": 7859
+        }
+      },
+      {
+        "label": "Roasted Cinnamon Almonds (8 oz)",
+        "value": 48,
+        "details": {
+          "rawValue": 2700,
+          "baseValue": 5634
+        }
+      },
+      {
+        "label": "Shortbread Tin",
+        "value": 52,
+        "details": {
+          "rawValue": 2849,
+          "baseValue": 5519
+        }
+      }
+    ],
+    "FloorLoopPromisesAtRisk": [
+      {
+        "label": "kpi",
+        "value": 24
+      }
+    ],
+    "FloorLoopLateOrders": [
+      {
+        "label": "kpi",
+        "value": 89
+      }
+    ],
+    "FloorLoopRevenue": [
+      {
+        "label": "Chocolate Deluxe Basket",
+        "value": 53091.15
+      },
+      {
+        "label": "Classic Holiday Cookie Basket",
+        "value": 38510.37
+      },
+      {
+        "label": "Fireside Snack Box",
+        "value": 26091.3
+      },
+      {
+        "label": "Gingerbread House Kit Basket",
+        "value": 38781.38
+      },
+      {
+        "label": "Nutcracker Nut Sampler",
+        "value": 43991.2
+      },
+      {
+        "label": "Office Party Sharing Tray",
+        "value": 50370.84
+      },
+      {
+        "label": "Peppermint Lovers Basket",
+        "value": 31491
+      },
+      {
+        "label": "Winter Wonderland Grand Basket",
+        "value": 79641.15
+      }
+    ]
+  },
+  "issuesOpen": {
+    "FloorLoopSuppliersToCall": 4,
+    "FloorLoopDampAir": 1,
+    "FloorLoopTrucksToHold": 7,
+    "FloorLoopLotsToPull": 62,
+    "FloorLoopPromisesAtRisk": 24
+  },
+  "listLines": 36,
+  "lateOrders": {
+    "pastDate": 89,
+    "shipFromStockToday": 10,
+    "shipValueUSD": 1004.81,
+    "confirmDelivery": 69,
+    "confirmValueUSD": 7523.5,
+    "onTheRoad": 16
   }
- },
- "suppliers": {
-  "withLateDeliveries": 6,
-  "toCall": 4,
-  "lateTrucksAhead": 14,
-  "lateShare": {
-   "Cocoa Ridge Chocolatiers": 33,
-   "Golden Oven Bakery": 44,
-   "Harvest Hollow Nut Co.": 39,
-   "North Pole Confections": 45,
-   "Prairie Crunch Snacks": 43,
-   "Ribbon & Box Packaging": 40
-  },
-  "pooledLate": 40,
-  "lines": [
-   {
-    "title": "Call Golden Oven Bakery: 3 trucks late",
-    "atStake": 13104.36
-   },
-   {
-    "title": "Call Prairie Crunch Snacks: 5 trucks late",
-    "atStake": 13432.5
-   },
-   {
-    "title": "Call Cocoa Ridge Chocolatiers: 2 trucks late",
-    "atStake": 7052.5
-   },
-   {
-    "title": "Call North Pole Confections: 2 trucks late",
-    "atStake": 3635.0
-   }
-  ]
- },
- "damp": {
-  "spellFrom": "2026-12-14 01:00:00",
-  "spellTo": "2026-12-15 05:00:00",
-  "hours": 29,
-  "maxRH": 99.0,
-  "maxDewC": 13.2,
-  "indoorRH": 89.0,
-  "weatherSource": "bundled snapshot (2026-12-11T01:44Z)",
-  "lines": [
-   {
-    "title": "Damp air at the dock Mon 14 Dec 1:00 to Tue 15 Dec 5:00: keep doors shut",
-    "atStake": 17333.0
-   }
-  ]
- },
- "atStake": {
-  "supplier": 37224,
-  "store": 2954,
-  "lot": 369162,
-  "damp": 17333,
-  "truck": 17333
- },
- "kpis": {
-  "FloorLoopSupplierLate": [
-   {
-    "label": "Cocoa Ridge Chocolatiers",
-    "value": 33,
-    "details": {
-     "rawValue": 91,
-     "baseValue": 276
-    }
-   },
-   {
-    "label": "Golden Oven Bakery",
-    "value": 44,
-    "details": {
-     "rawValue": 127,
-     "baseValue": 292
-    }
-   },
-   {
-    "label": "Harvest Hollow Nut Co.",
-    "value": 39,
-    "details": {
-     "rawValue": 99,
-     "baseValue": 259
-    }
-   },
-   {
-    "label": "North Pole Confections",
-    "value": 45,
-    "details": {
-     "rawValue": 135,
-     "baseValue": 304
-    }
-   },
-   {
-    "label": "Prairie Crunch Snacks",
-    "value": 43,
-    "details": {
-     "rawValue": 114,
-     "baseValue": 267
-    }
-   },
-   {
-    "label": "Ribbon & Box Packaging",
-    "value": 40,
-    "details": {
-     "rawValue": 107,
-     "baseValue": 269
-    }
-   }
-  ],
-  "FloorLoopSuppliersToCall": [
-   {
-    "label": "kpi",
-    "value": 4
-   }
-  ],
-  "FloorLoopDampAir": [
-   {
-    "label": "kpi",
-    "value": 1
-   }
-  ],
-  "FloorLoopTrucksToHold": [
-   {
-    "label": "kpi",
-    "value": 7
-   }
-  ],
-  "FloorLoopRHAlarmTrucks": [
-   {
-    "label": "kpi",
-    "value": 48
-   }
-  ],
-  "FloorLoopLotsToPull": [
-   {
-    "label": "kpi",
-    "value": 62
-   }
-  ],
-  "FloorLoopExpiringPct": [
-   {
-    "label": "Butter Sugar Cookies (12 ct)",
-    "value": 67,
-    "details": {
-     "rawValue": 18894,
-     "baseValue": 28294
-    }
-   },
-   {
-    "label": "Candy Canes (12 ct)",
-    "value": 0,
-    "details": {
-     "rawValue": 0,
-     "baseValue": 70
-    }
-   },
-   {
-    "label": "Caramel Popcorn Tin",
-    "value": 68,
-    "details": {
-     "rawValue": 4235,
-     "baseValue": 6275
-    }
-   },
-   {
-    "label": "Chocolate Covered Pretzels (8 oz)",
-    "value": 33,
-    "details": {
-     "rawValue": 4040,
-     "baseValue": 12599
-    }
-   },
-   {
-    "label": "Cranberry Granola Bars (6 ct)",
-    "value": 85,
-    "details": {
-     "rawValue": 11012,
-     "baseValue": 12972
-    }
-   },
-   {
-    "label": "Dark Chocolate Santas",
-    "value": 61,
-    "details": {
-     "rawValue": 590,
-     "baseValue": 970
-    }
-   },
-   {
-    "label": "Gift Basket & Wrap Set",
-    "value": 64,
-    "details": {
-     "rawValue": 4056,
-     "baseValue": 6346
-    }
-   },
-   {
-    "label": "Gingerbread Cookies (10 ct)",
-    "value": 68,
-    "details": {
-     "rawValue": 480,
-     "baseValue": 713
-    }
-   },
-   {
-    "label": "Gingerbread House Kit",
-    "value": 70,
-    "details": {
-     "rawValue": 1116,
-     "baseValue": 1596
-    }
-   },
-   {
-    "label": "Honey Roasted Cashews (8 oz)",
-    "value": 71,
-    "details": {
-     "rawValue": 2069,
-     "baseValue": 2929
-    }
-   },
-   {
-    "label": "Hot Cocoa Mix (6 pk)",
-    "value": 69,
-    "details": {
-     "rawValue": 3760,
-     "baseValue": 5522
-    }
-   },
-   {
-    "label": "Milk Chocolate Truffles (12 ct)",
-    "value": 35,
-    "details": {
-     "rawValue": 6120,
-     "baseValue": 17688
-    }
-   },
-   {
-    "label": "Mixed Holiday Nuts (16 oz)",
-    "value": 50,
-    "details": {
-     "rawValue": 3850,
-     "baseValue": 7797
-    }
-   },
-   {
-    "label": "Peppermint Bark (8 oz)",
-    "value": 50,
-    "details": {
-     "rawValue": 3889,
-     "baseValue": 7859
-    }
-   },
-   {
-    "label": "Roasted Cinnamon Almonds (8 oz)",
-    "value": 48,
-    "details": {
-     "rawValue": 2700,
-     "baseValue": 5634
-    }
-   },
-   {
-    "label": "Shortbread Tin",
-    "value": 52,
-    "details": {
-     "rawValue": 2849,
-     "baseValue": 5519
-    }
-   }
-  ],
-  "FloorLoopPromisesAtRisk": [
-   {
-    "label": "kpi",
-    "value": 24
-   }
-  ],
-  "FloorLoopLateOrders": [
-   {
-    "label": "kpi",
-    "value": 89
-   }
-  ],
-  "FloorLoopRevenue": [
-   {
-    "label": "Chocolate Deluxe Basket",
-    "value": 53091.15
-   },
-   {
-    "label": "Classic Holiday Cookie Basket",
-    "value": 38510.37
-   },
-   {
-    "label": "Fireside Snack Box",
-    "value": 26091.3
-   },
-   {
-    "label": "Gingerbread House Kit Basket",
-    "value": 38781.38
-   },
-   {
-    "label": "Nutcracker Nut Sampler",
-    "value": 43991.2
-   },
-   {
-    "label": "Office Party Sharing Tray",
-    "value": 50370.84
-   },
-   {
-    "label": "Peppermint Lovers Basket",
-    "value": 31491
-   },
-   {
-    "label": "Winter Wonderland Grand Basket",
-    "value": 79641.15
-   }
-  ]
- },
- "issuesOpen": {
-  "FloorLoopSuppliersToCall": 4,
-  "FloorLoopDampAir": 1,
-  "FloorLoopTrucksToHold": 7,
-  "FloorLoopLotsToPull": 62,
-  "FloorLoopPromisesAtRisk": 24
- },
- "listLines": 36
 }

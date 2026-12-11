@@ -12,6 +12,7 @@ docker cp src/python/floorloop/. $C:/usr/irissys/mgr/python/floorloop/
 docker exec -u root $C chown -R irisowner:irisowner /home/irisowner/floorloop /usr/irissys/mgr/python/floorloop
 docker exec -i $C iris session IRIS -U SC <<'EOF'
 set sc=$system.OBJ.LoadDir("/home/irisowner/floorloop/src/cls","ck",.err,1) write !,"LOAD ",$system.Status.GetErrorText(sc),!
+kill ^FloorLoop("dashCache"), ^FloorLoop("linesCache"), ^FloorLoop("pdfCache")
 halt
 EOF
 # python modules stay imported in the CSP server jobs: drop the gateway connections so the next request gets fresh jobs

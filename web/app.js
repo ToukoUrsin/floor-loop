@@ -7,9 +7,9 @@ const fmtT = s => { const d = new Date(String(s).replace(" ", "T").slice(0, 16) 
 const fmtN = n => Number(n).toLocaleString("en-US");
 const usd = n => "USD " + Math.round(n || 0).toLocaleString("en-US");
 const pl = (n, a, b) => `${fmtN(n)} ${n === 1 ? a : (b || a + "s")}`;
-const KIND = {supplier: "Call supplier", store: "Call store", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
+const KIND = {supplier: "Call supplier", store: "Call store", late: "Late orders", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
 const STAKE = {supplier: "late cargo at purchase price, plus the store orders waiting for a part the DC is short of",
-  store: "value of the store orders", lot: "stock at purchase price", damp: "stock arriving during the damp spell, at purchase price", truck: "cargo at purchase price"};
+  store: "value of the store orders", late: "value of the late orders to ship now or to confirm", lot: "stock at purchase price", damp: "stock arriving during the damp spell, at purchase price", truck: "cargo at purchase price"};
 let live = false, snap = null, lines = [], filter = "all", reopenMin = 0;
 const expanded = new Set();   // kinds whose long tail the reader opened
 const SHOW = 3;               // lines shown per kind before "Show N more"
@@ -28,9 +28,9 @@ function pooled(d, name) { const v = kv(d, name); let r = 0, b = 0; v.forEach(x 
 
 function headline() {
   const open = k => lines.filter(l => l.kind === k && !l.done);
-  const s = open("supplier").length, st = open("store").length, lo = open("lot").length, tr = open("truck").length, dm = open("damp")[0];
+  const s = open("supplier").length, st = open("store").length, lo = open("lot").length, tr = open("truck").length, dm = open("damp")[0], la = open("late")[0];
   const today = [s && `call ${pl(s, "supplier")}`, st && `${s ? "" : "call "}${pl(st, "store")}`].filter(Boolean).join(" and ");
-  const parts = [today, lo && `pull lots of ${pl(lo, "item")}`].filter(Boolean);
+  const parts = [today, la && la.facts.fromStock && `ship ${pl(la.facts.fromStock, "late order")}`, lo && `pull lots of ${pl(lo, "item")}`].filter(Boolean);
   const mon = [dm && "damp air", tr && `keep ${pl(tr, "truck")} wrapped`].filter(Boolean);
   $("#headline").innerHTML = (parts.length ? `Today: ${esc(parts.join(", "))}.` : "Today: nothing left to do.") + (mon.length ? ` <span class="n">Monday: ${esc(mon.join(", "))}.</span>` : "");
 }
@@ -82,7 +82,7 @@ function renderLines() {
       if (!tail) { html += lineHTML(l); continue; }
       if (seen[l.kind] === SHOW + 1) {
         const rest = ls.filter(x => x.kind === l.kind).length - SHOW;
-        const word = {supplier: "supplier", store: "store", lot: "item to pull", truck: "truck", damp: "spell"}[l.kind];
+        const word = {supplier: "supplier", store: "store", late: "line", lot: "item to pull", truck: "truck", damp: "spell"}[l.kind];
         html += `<li class="tail"><button class="more" data-more="${l.kind}">Show ${rest} more ${rest === 1 ? word : word.replace(/^(\w+)/, "$1s")}</button></li>`;
       }
     }
@@ -99,7 +99,7 @@ $("#lines").addEventListener("click", async e => {
   if (b.dataset.qr) {
     const li = b.closest("li"), l = lines.find(x => x.key === b.dataset.qr), q = li.querySelector(".qr");
     if (q) { q.remove(); b.textContent = "QR"; return; }
-    li.insertAdjacentHTML("beforeend", `<div class="qr"><img alt="QR code for line ${l.n}" src="${API}/qr?d=${encodeURIComponent(l.url)}"><span>Scan with a phone camera to open line ${l.n} and mark it done there.</span></div>`);
+    li.insertAdjacentHTML("beforeend", `<div class="qr"><img alt="QR code for line ${l.n}" src="${API}/qr?d=${encodeURIComponent(new URL(l.url, location.href).href)}"><span>Scan with a phone camera to open line ${l.n} and mark it done there.</span></div>`);
     b.textContent = "Hide QR"; return;
   }
   if (b.dataset.done) {

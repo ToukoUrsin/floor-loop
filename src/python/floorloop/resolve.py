@@ -252,6 +252,7 @@ KPIS = {
     "FloorLoopRHAlarmTrucks": ("Trucks a plain RH above 80% rule would flag", "rh humidity alarm alarms 80 relative trucks"),
     "FloorLoopExpiringPct": ("Share of stock expiring within 21 days, by item", "expiring percent pct share stock"),
     "FloorLoopLateOrders": ("Store orders already late", "late orders overdue"),
+    "FloorLoopLateToShip": ("Late store orders to ship now, or deliveries to confirm with the carrier", "late ship first confirm delivery deliveries carrier arrival"),
     "FloorLoopRevenue": ("Value of store orders, by basket", "revenue sales value orders basket"),
 }
 
