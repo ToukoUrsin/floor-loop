@@ -428,6 +428,7 @@ out = {
   "trucksHold": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Truck WHERE verdict = 'HOLD'"),
   "trucksWatch": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Truck WHERE verdict = 'WATCH'"),
   "trucksRH80": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Truck WHERE rhAlarm = 1"),
+  "trucks": db.q("SELECT shipment AS s, origin AS o, verdict AS v, rhAlarm AS rh, margin AS m, cargoC AS c, dockDewC AS dew, dockRH AS drh, wrapHours AS w FROM FloorLoop_Data.Truck ORDER BY margin DESC"),
   "holdMarginMin": one("SELECT MIN(margin) AS n FROM FloorLoop_Data.Truck WHERE verdict = 'HOLD'"),
   "holdMarginMax": one("SELECT MAX(margin) AS n FROM FloorLoop_Data.Truck WHERE verdict = 'HOLD'"),
   "suppliersLate": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.SupplierCall"),

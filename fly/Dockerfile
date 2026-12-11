@@ -17,10 +17,11 @@ ENV ISC_CPF_MERGE_FILE=/home/irisowner/wg/merge.cpf
 ENV FLOORLOOP_REOPEN_MINUTES=10
 # the image holds a finished hourly run, so a machine waking from idle skips the run at start (the hourly ones go on)
 ENV FLOORLOOP_SKIP_BOOT_RUN=1
-# answer the first visitor from cache: build the list, KPI values and PDFs for the demo host once, inside the image
+# answer the first visitor from cache: build the list, KPI values and PDFs for the demo host once, inside the image.
+# Wait for the run that starts with the production first: stopping IRIS in the middle of it leaves half-built cubes.
 ARG DEMO_HOST=https://hk-holiday-rush-supply-ch.fly.dev
 RUN iris start IRIS \
- && printf 'set ^FloorLoop("reopenMinutes")=10\nfor i=1:1:300 { quit:$get(^FloorLoop("lastRun"))'"'"'=""  hang 1 }\ndo ##class(FloorLoop.REST).Prewarm("%s")\nhalt\n' "$DEMO_HOST" | iris session IRIS -U SC \
+ && printf 'set ^FloorLoop("reopenMinutes")=10\nset t0=$zdatetime($ztimestamp,3)_"Z"  for i=1:1:60 { quit:$get(^FloorLoop("lastRun"))]t0  hang 1 }\nwrite "boot run done: ",$get(^FloorLoop("lastRun"))," (",i," s)",!\ndo ##class(FloorLoop.REST).Prewarm("%s")\nwrite ##class(FloorLoop.Setup).JudgeAccess("floorloop",1),!\nhalt\n' "$DEMO_HOST" | iris session IRIS -U SC \
  && iris stop IRIS quietly
 # the small-machine settings are in iris.cpf now: no merge (a second IRIS start) on every wake
 ENV ISC_CPF_MERGE_FILE=

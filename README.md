@@ -14,6 +14,7 @@
 4. In **Can this lot ship?** try `b271d9a8` (expires in 4 days: *don't ship, take 1c9129bd*) or just `candy canes` (the lot to ship next).
 5. Under **Check it in SCO**, open every Floor Loop Issue as SCO stores it, the **IRIS BI dashboard**, and **Print as PDF**.
 6. **QR** on any line opens the phone page; the floor sheet and lot label PDFs are under **On paper**.
+7. **SCO itself, read only.** Sign in as `judge` / `floorloop`. SCO's [Message Viewer](https://hk-holiday-rush-supply-ch.fly.dev/csp/sc/EnsPortal.MessageViewer.zen?$NAMESPACE=SC) shows each hourly run (click a session for its Visual Trace: Weather Feed → Floor Planner → Issue Operation), the [production page](https://hk-holiday-rush-supply-ch.fly.dev/csp/sc/EnsPortal.ProductionConfig.zen?$NAMESPACE=SC) shows the three Floor Loop items inside SCO's own production, and SCO's own data API lists the Issues: `curl -u judge:floorloop https://hk-holiday-rush-supply-ch.fly.dev/api/SC/scdata/v1/issues`. The role can read and nothing else; the demo image disables SuperUser, _SYSTEM and Admin.
 
 On the public demo a line marked done reopens by itself after 10 minutes, so the next visitor finds the full list. **Reopen every line** at the bottom does it at once.
 

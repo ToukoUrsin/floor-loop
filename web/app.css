@@ -167,3 +167,30 @@ ol.lines li details.why .d{margin:2px 0 4px}
 ol.lines li.done .do{color:var(--muted)}
 ol.lines li.tail{padding:0}
 ol.lines li.tail .more{border-top:0}
+
+/* the two places a plain rule gets it wrong: dew point vs a humidity alarm, simulated odds vs days of slack */
+.edge{display:grid;gap:12px;margin:6px 0 4px}
+@media (min-width:900px){.wrap > .edge{grid-column:1/-1;grid-template-columns:1fr 1fr;gap:16px}}
+.ecard{background:var(--card);border-radius:var(--r);padding:16px 16px 14px;box-shadow:0 1px 2px rgba(23,22,15,.05),0 6px 20px -12px rgba(23,22,15,.18)}
+.ecard h3{font-size:15px;font-weight:650;letter-spacing:-.004em;margin:0 0 4px;text-wrap:balance}
+.ecard h3 b{color:var(--hold)}
+.ecard .lead{font-size:13.5px;color:var(--ink-2);margin:0 0 12px;text-wrap:pretty}
+.tgrid{display:grid;grid-template-columns:repeat(22,minmax(0,1fr));gap:3px;max-width:330px;margin:0 0 12px}
+.tgrid.skel{height:78px;background:var(--rule);border-radius:4px}
+.t{display:block;aspect-ratio:1;border-radius:2px;background:#d7d9d4}
+.t.a{background:transparent;box-shadow:inset 0 0 0 1.5px #b07a00}
+.t.h{background:var(--hold)}
+.tgrid .t{cursor:default}
+.tgrid .t:hover{outline:2px solid var(--ink);outline-offset:1px}
+.leg{list-style:none;margin:0;padding:0;font-size:13px;color:var(--ink-2);display:grid;gap:5px}
+.leg li{display:grid;grid-template-columns:12px auto 1fr;gap:8px;align-items:baseline}
+.leg .t{width:11px;transform:translateY(1px)}
+.leg b{font-variant-numeric:tabular-nums;min-width:2ch;text-align:right}
+.hb{display:grid;grid-template-columns:minmax(0,9.5em) 1fr 3.6em;gap:4px 10px;align-items:center;font-size:13px;margin:4px 0 10px}
+.hb .lab{color:var(--ink-2)}
+.hb .bar{height:14px;background:var(--rule);border-radius:0 4px 4px 0;position:relative}
+.hb .bar i{position:absolute;inset:0 auto 0 0;background:#9a9d96;border-radius:0 4px 4px 0}
+.hb .bar.us i{background:var(--ink)}
+.hb .bar s{position:absolute;top:-3px;bottom:-3px;border-left:1.5px solid var(--ink-2);border-right:1.5px solid var(--ink-2);opacity:.55;text-decoration:none}
+.hb .val{text-align:right;font-weight:650;font-variant-numeric:tabular-nums}
+.ecard .note{font-size:12.5px;color:var(--muted);margin:0;text-wrap:pretty}

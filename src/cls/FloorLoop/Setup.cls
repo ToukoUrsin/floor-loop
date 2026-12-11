@@ -265,6 +265,40 @@ ClassMethod Verify() As %Integer
 	quit bad
 }
 
+/// Public demo (fly/Dockerfile): a read-only login for judges, user judge. It opens the Interoperability pages of
+/// namespace SC (SCO's production, Message Viewer, Visual Trace, Event Log) and SCO's own data API read-only
+/// (/api/SC/scdata/v1, role SC_SC_API_RO): no production changes, no resend, no SQL page, no writes to SC.
+/// lockDefaults=1 also gives the image's default logins random passwords and turns off SuperUser, _SYSTEM and Admin.
+ClassMethod JudgeAccess(password As %String = "floorloop", lockDefaults As %Boolean = 0) As %Status
+{
+	new $namespace  set $namespace = "%SYS"
+	set res = "%Ens_Portal:U,%Ens_Dashboard:U,%Ens_MessageHeader:U,%Ens_MessageTrace:U,%Ens_MessageContent:U,%Ens_EventLog:U,%Ens_ProductionConfig:R,%Ens_Queues:R,%Ens_Jobs:R,%Ens_RuleLog:U,%Ens_LookupTables:R,%Ens_SystemDefaultConfig:R,%DB_SC:R,%DB_SCSECONDARY:R"
+	if ##class(Security.Roles).Exists("FloorLoopJudge") { kill r  set r("Resources") = res  set sc = ##class(Security.Roles).Modify("FloorLoopJudge", .r) }
+	else { set sc = ##class(Security.Roles).Create("FloorLoopJudge", "Floor Loop demo: read-only look at SCO's production and data", res) }
+	quit:$$$ISERR(sc) sc
+	set roles = "FloorLoopJudge,SC_SC_API_RO"
+	if '##class(Security.Users).Exists("judge") { set sc = ##class(Security.Users).Create("judge", roles, password, "Judge (read-only)")  quit:$$$ISERR(sc) sc }
+	kill u  set u("Roles") = roles, u("Password") = password, u("ChangePassword") = 0, u("Enabled") = 1, u("PasswordNeverExpires") = 1, u("NameSpace") = "SC"
+	set sc = ##class(Security.Users).Modify("judge", .u)  quit:$$$ISERR(sc) sc
+	// SQL read on SCO's and Ensemble's tables so the Message Viewer, Visual Trace and Event Log can query them
+	set $namespace = "SC"
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT DISTINCT TABLE_SCHEMA FROM INFORMATION_SCHEMA.TABLES WHERE NOT (TABLE_SCHEMA %STARTSWITH '%') AND NOT (TABLE_SCHEMA %STARTSWITH 'INFORMATION')")
+	while rs.%Next() {
+		set g = ##class(%SQL.Statement).%ExecDirect(, "GRANT SELECT ON SCHEMA "_rs.%Get("TABLE_SCHEMA")_" TO FloorLoopJudge")
+		write:g.%SQLCODE<0 "grant ", rs.%Get("TABLE_SCHEMA"), ": ", g.%Message, !
+	}
+	set $namespace = "%SYS"
+	if lockDefaults {
+		for name = "SuperUser", "_SYSTEM", "Admin", "irisowner" {
+			continue:'##class(Security.Users).Exists(name)
+			kill u  set u("Password") = $system.Encryption.Base64Encode($system.Encryption.GenCryptRand(24))
+			set:name'="irisowner" u("Enabled") = 0
+			set sc = ##class(Security.Users).Modify(name, .u)  quit:$$$ISERR(sc)
+		}
+	}
+	quit sc
+}
+
 ClassMethod Check(ok As %Boolean, what As %String, ByRef bad As %Integer)
 {
 	write $select(ok:"  ok    ", 1:"  FAIL  "), what, !

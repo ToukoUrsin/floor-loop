@@ -21,7 +21,9 @@ numbers = {
     "asOf": st["asOf"] + " 09:00",
     "sweat": {"inTransit": st["trucksInTransit"], "hold": st["trucksHold"], "watch": st["trucksWatch"], "rhRule": st["trucksRH80"],
               "marginMin": round(st["holdMarginMin"], 1), "marginMax": round(st["holdMarginMax"], 1),
-              "weatherHours": st["weatherHours"], "weatherPoints": st["weatherPoints"]},
+              "weatherHours": st["weatherHours"], "weatherPoints": st["weatherPoints"],
+              "holdWithAlarm": len([t for t in st["trucks"] if t["v"] == "HOLD" and t["rh"]]),
+              "alarmOnly": len([t for t in st["trucks"] if t["v"] != "HOLD" and t["rh"]])},
     "lots": {"inStock": st["lotsInStock"], "dontShip": k1("FloorLoopLotsToPull"),
              "items": len([l for l in lines if l["kind"] == "lot"])},
     "promise": {"due7d": st["ordersDue7d"], "atRisk": st["ordersAtRisk"], "stores": len([l for l in lines if l["kind"] == "store"]),
@@ -46,13 +48,18 @@ numbers = {
     "issuesOpen": st["openIssues"],
     "listLines": len(lines),
 }
+late = next((l for l in lines if l["kind"] == "late"), None)
+if late:
+    f = late["facts"]
+    numbers["lateOrders"] = {"pastDate": f["orders"], "shipFromStockToday": f["fromStock"], "confirmDelivery": f["confirm"],
+                             "onTheRoad": f["onRoad"], "atStakeUSD": round(late["atStake"], 2)}
 for p in (os.path.join(ROOT, "numbers.json"), os.path.join(ROOT, "web", "numbers.json")):
-    json.dump(numbers, open(p, "w"), indent=1)
+    json.dump(numbers, open(p, "w"), indent=2)
 
-snap = {"at": numbers["asOf"], "dashboard": dash, "lines": lines, "weather": get("/weather"), "lots": {}}
+snap = {"at": numbers["asOf"], "dashboard": dash, "lines": lines, "weather": get("/weather"), "trucks": st["trucks"], "lots": {}}
 for code in st["lotCodes"]:
     snap["lots"][code] = get("/lot/" + code)
-json.dump(snap, open(os.path.join(ROOT, "web", "snapshot.json"), "w"))
+json.dump(snap, open(os.path.join(ROOT, "web", "snapshot.json"), "w"), separators=(",", ":"))
 print(json.dumps({k: numbers[k] for k in ("sweat", "lots", "listLines", "suppliers", "damp", "atStake")}))
 if any(l.get("done") for l in lines): print("WARNING: some lines are done; POST /reset first so the snapshot shows the full list")
 print("promise", numbers["promise"]["with"], numbers["promise"]["without"], numbers["promise"]["gain"])

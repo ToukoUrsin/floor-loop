@@ -213,9 +213,34 @@ $("#reset").addEventListener("click", async () => {
   catch { toast("That didn't work. Try again."); } finally { $("#reset").disabled = false; }
 });
 
+
+function edgeTrucks(trucks) {
+  if (!trucks || !trucks.length) return;
+  const hold = trucks.filter(t => t.v === "HOLD"), alarm = trucks.filter(t => t.v !== "HOLD" && +t.rh), rest = trucks.length - hold.length - alarm.length;
+  const rhAll = trucks.filter(t => +t.rh).length, missed = hold.filter(t => !+t.rh).length;
+  const m = hold.map(t => +t.m), c1 = x => Number(x).toFixed(1);
+  const city = o => String(o || "").split(",")[0];
+  const tip = t => `Truck ${String(t.s).slice(0, 4).toUpperCase()} from ${city(t.o)}: cartons ${c1(t.c)} \u00b0C, dock dew point ${c1(t.dew)} \u00b0C${t.v === "HOLD" ? `, keep wrapped ${t.w} h` : +t.rh ? ", humidity alarm, stays dry" : ""}`;
+  const cell = (t, k) => `<i class="t ${k}" title="${esc(tip(t))}"></i>`;
+  $("#edge-trucks").innerHTML = `<h3>Monday: keep <b>${hold.length}</b> trucks wrapped, not ${rhAll}</h3>
+    <p class="lead">A humidity &gt; 80% alarm flags ${rhAll} of the ${trucks.length} trucks on the road. Water only forms on cartons colder than the dock air's dew point: ${hold.length} trucks${m.length ? `, by ${c1(Math.min(...m))} to ${c1(Math.max(...m))} \u00b0C` : ""}.</p>
+    <div class="tgrid" role="img" aria-label="${trucks.length} trucks: ${hold.length} will sweat, ${alarm.length} more set off the humidity alarm but stay dry, ${rest} neither">${hold.map(t => cell(t, "h")).join("")}${alarm.map(t => cell(t, "a")).join("")}${trucks.filter(t => t.v !== "HOLD" && !+t.rh).map(t => cell(t, "o")).join("")}</div>
+    <ul class="leg"><li><i class="t h"></i><b>${hold.length}</b><span>will sweat when opened: Floor Loop raises an SCO Issue for each</span></li>
+    <li><i class="t a"></i><b>${alarm.length}</b><span>more set off the humidity alarm but stay dry</span></li>
+    <li><i class="t"></i><b>${rest}</b><span>neither${missed ? ` (${missed} of the ${hold.length} would sweat without any alarm)` : ""}</span></li></ul>`;
+}
+function edgeCalls(n) {
+  const p = n.promise, row = (lab, v, ci, us) => `<span class="lab">${lab}</span><span class="bar${us ? " us" : ""}" title="${v}% (95% interval ${ci[0]}\u2013${ci[1]}%)"><i style="width:${v}%"></i><s style="left:${ci[0]}%;width:${ci[1] - ci[0]}%"></s></span><span class="val">${v}%</span>`;
+  $("#edge-calls").innerHTML = `<h3>Store calls: right <b>${p.with.hit}%</b> of the time, not ${p.without.hit}%</h3>
+    <p class="lead">Each method picks the ${p.callShare}% of open orders it would call the store about. How many of them really missed their date?</p>
+    <div class="hb">${row("Floor Loop odds", p.with.hit, p.with.ci, true)}${row("Days-of-slack rule", p.without.hit, p.without.ci, false)}</div>
+    <p class="note">Backtest on ${fmtN(p.cases)} open orders from the contest data, replayed at 27 Nov, 1 Dec and 4 Dec with only what was known then; ${p.missedShare}% of them missed. Whiskers: 95% intervals. The odds are simulated from each supplier's past slips and transit times in SCO.</p>`;
+}
+
 async function proof() {
   try {
     const n = await get("numbers.json", 3000), p = n.promise, s = n.sweat;
+    edgeCalls(n);
     $("#proof").innerHTML = `<table><thead><tr><th>Store calls: the ${p.callShare}% of orders with the lowest odds</th><th style="text-align:right">really missed</th></tr></thead><tbody>
       <tr class="us"><td>Floor Loop odds (simulated from past slips and transit times in SCO)</td><td class="n">${p.with.hit}%</td></tr>
       <tr><td>Best date-only rule (days of slack)</td><td class="n">${p.without.hit}%</td></tr>
@@ -225,8 +250,8 @@ async function proof() {
 }
 
 async function loadLive() {
-  const [d, l, w] = await Promise.all([get(API + "/dashboard"), get(API + "/lines"), get(API + "/weather").catch(() => null)]);
-  lines = l.lines; reopenMin = l.reopenMinutes || 0; live = true; renderLines(); render(d); if (w) chart(w);
+  const [d, l, w, st] = await Promise.all([get(API + "/dashboard"), get(API + "/lines"), get(API + "/weather").catch(() => null), get(API + "/stats").catch(() => null)]);
+  lines = l.lines; reopenMin = l.reopenMinutes || 0; live = true; renderLines(); render(d); if (w) chart(w); if (st) edgeTrucks(st.trucks);
   $("#reopen").textContent = reopenMin ? `On this public demo a line marked done reopens by itself after ${reopenMin} minutes.` : "";
   setStatus("live", "Live from IRIS: SCO KPIs and Issues as of now");
 }
@@ -235,7 +260,7 @@ async function boot() {
   const first = loadLive().then(() => true, () => false);
   get("snapshot.json", 4000).then(s => {
     if (live) return;
-    snap = s; lines = snap.lines; renderLines(); render(snap.dashboard); chart(snap.weather);
+    snap = s; lines = snap.lines; renderLines(); render(snap.dashboard); chart(snap.weather); edgeTrucks(snap.trucks);
     setStatus("wait", "Showing the 09:00 snapshot while the IRIS server wakes up (up to a minute)\u2026");
   }).catch(() => { if (!live) setStatus("wait", "Waking up the IRIS server\u2026"); });
   if (await first) return;

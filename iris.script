@@ -1,6 +1,10 @@
 zn "SC"
 set sc = $system.OBJ.LoadDir("/home/irisowner/floorloop/src/cls", "ck", .err, 1)
 if 'sc { write !, "COMPILE FAILED: ", $system.Status.GetErrorText(sc), !  do $system.Process.Terminate($job, 1) }
+set t0 = $zdatetime($ztimestamp, 3)_"Z"
 set sc = ##class(FloorLoop.Setup).Run(0, 0)
 if 'sc { write !, "SETUP FAILED: ", $system.Status.GetErrorText(sc), !  do $system.Process.Terminate($job, 1) }
+// the production's first hourly run starts with it: let it finish, or the image keeps it half done in the queue
+for i=1:1:300 { quit:$get(^FloorLoop("lastRun"))]t0  hang 1 }
+write !, "first production run: ", $get(^FloorLoop("lastRun")), " (", i, " s)", !
 halt

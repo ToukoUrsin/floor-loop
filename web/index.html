@@ -7,7 +7,7 @@
 <meta name="description" content="Floor Loop turns InterSystems Supply Chain Orchestrator data into the list a warehouse floor works through: suppliers to call, stores to call, lots not to ship, damp air and trucks to keep wrapped.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='8' y='8' width='16' height='16' rx='3' fill='%23f2b630'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=9">
+<link rel="stylesheet" href="app.css?v=10">
 </head>
 <body>
 <div class="wrap">
@@ -20,6 +20,11 @@
   <section class="intro">
     <h1 id="headline"><span class="skel">Today: call 0 suppliers and 0 stores, pull lots of 0 items. Monday: keep 0 trucks wrapped.</span></h1>
     <p class="lede" id="lede">CrunchCo's distribution center, as of Friday 11 December 2026, 09:00 (the contest data's "today"). Each line below is an Issue that a Floor Loop Business KPI raised in InterSystems Supply Chain Orchestrator; Done closes it in SCO with your note.</p>
+  </section>
+
+  <section class="edge" aria-label="What a plain rule gets wrong">
+    <div class="ecard" id="edge-trucks"><h3>Monday's trucks</h3><div class="tgrid skel" aria-hidden="true"></div></div>
+    <div class="ecard" id="edge-calls"><h3>Which store orders to call about</h3></div>
   </section>
 
   <div class="colA">
@@ -81,7 +86,10 @@
       <a href="/floorloop/bi.html">IRIS BI dashboard <span>FloorLoop/Sam</span></a>
       <a href="/api/floorloop/kpi/FloorLoopSuppliersToCall" target="_blank" rel="noopener">One KPI through SCO's KPI API <span>FloorLoopSuppliersToCall</span></a>
       <a href="/api/floorloop/weather" target="_blank" rel="noopener">The stored weather feed <span>FloorLoop_Data.WeatherHour</span></a>
+      <a href="/csp/sc/EnsPortal.MessageViewer.zen?$NAMESPACE=SC" target="_blank" rel="noopener">Each hourly run in SCO's Message Viewer <span>Visual Trace</span></a>
+      <a href="/csp/sc/EnsPortal.ProductionConfig.zen?$NAMESPACE=SC" target="_blank" rel="noopener">Floor Loop inside SCO's own production <span>SCDefaultProduction</span></a>
     </div>
+    <p class="kfoot">SCO's portal on the online demo: sign in as <b>judge</b> / <b>floorloop</b> (read only).</p>
 
     <h2>Why trust the list</h2>
     <div class="proof" id="proof"></div>
@@ -93,6 +101,6 @@
   </footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script src="app.js?v=12"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>

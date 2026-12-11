@@ -8,7 +8,9 @@
     "marginMin": 1.3,
     "marginMax": 2.4,
     "weatherHours": 27950,
-    "weatherPoints": 25
+    "weatherPoints": 25,
+    "holdWithAlarm": 7,
+    "alarmOnly": 41
   },
   "lots": {
     "inStock": 119,
@@ -47,12 +49,12 @@
       "hit": 68.1
     },
     "unshipped": {
-      "hit": 60
+      "hit": 60.0
     },
     "gain": {
       "points": 16.2,
       "ci": [
-        13,
+        13.0,
         20.9
       ]
     }
@@ -85,7 +87,7 @@
       },
       {
         "title": "Call North Pole Confections: 2 trucks late",
-        "atStake": 3635
+        "atStake": 3635.0
       }
     ]
   },
@@ -93,14 +95,14 @@
     "spellFrom": "2026-12-14 01:00:00",
     "spellTo": "2026-12-15 05:00:00",
     "hours": 29,
-    "maxRH": 99,
+    "maxRH": 99.0,
     "maxDewC": 13.2,
-    "indoorRH": 89,
+    "indoorRH": 89.0,
     "weatherSource": "bundled snapshot (2026-12-11T01:44Z)",
     "lines": [
       {
         "title": "Damp air at the dock Mon 14 Dec 1:00 to Tue 15 Dec 5:00: keep doors shut",
-        "atStake": 17333
+        "atStake": 17333.0
       }
     ]
   },
@@ -334,6 +336,12 @@
         "value": 89
       }
     ],
+    "FloorLoopLateToShip": [
+      {
+        "label": "kpi",
+        "value": 1
+      }
+    ],
     "FloorLoopRevenue": [
       {
         "label": "Chocolate Deluxe Basket",
@@ -376,13 +384,12 @@
     "FloorLoopLotsToPull": 62,
     "FloorLoopPromisesAtRisk": 24
   },
-  "listLines": 36,
+  "listLines": 37,
   "lateOrders": {
     "pastDate": 89,
     "shipFromStockToday": 10,
-    "shipValueUSD": 1004.81,
     "confirmDelivery": 69,
-    "confirmValueUSD": 7523.5,
-    "onTheRoad": 16
+    "onTheRoad": 16,
+    "atStakeUSD": 8528.31
   }
 }
