@@ -178,7 +178,7 @@ async function checkLot(raw) {
       const f = await fetchJ(`${API}/fefo/${encodeURIComponent(raw)}`);
       if (f.lot) {
         v.className = "verdict on yes";
-        v.innerHTML = `<div class="big">Ship lot ${esc(f.lot.lot)}</div><p><b>${esc(f.itemName || f.readAs || raw)}</b>: the lot that expires next and can still ship. Expires ${esc(fmtD(f.lot.expires))}, ${fmtN(f.lot.quantity)} units.</p>${(f.skipped || []).length ? `<p>Skip ${f.skipped.length === 1 ? "lot" : "lots"} ${esc(f.skipped.slice(0, 6).map(s => s.lot || s).join(", "))}${f.skipped.length > 6 ? ` and ${f.skipped.length - 6} more` : ""}: expired or under ${f.windowDays} days of shelf life.</p>` : ""}`;
+        v.innerHTML = `<div class="big">Ship lot ${esc(f.lot.lot)}</div><p><b>${esc(f.itemName || f.readAs || raw)}</b>: the lot that expires next and can still ship. Expires ${esc(fmtD(f.lot.expires))}, ${fmtN(f.lot.quantity)} units.</p>${(f.skipped || []).length ? `<p>Skip ${f.skipped.length === 1 ? "lot" : "lots"} ${esc(f.skipped.slice(0, 6).map(s => s.lot || s).join(", "))}${f.skipped.length > 6 ? ` and ${f.skipped.length - 6} more` : ""}: expired or under ${f.windowDays} days of shelf life.</p>` : ""}${(f.then || []).length ? `<p>Then ${esc(f.then.slice(0, 3).map(t => `lot ${t.lot} (${fmtN(t.quantity)})`).join(", "))}${f.then.length > 3 ? ` and ${f.then.length - 3} more` : ""}.</p>` : ""}${f.shortage ? `<p class="warn"><b>Not enough: the lots that can ship hold ${fmtN(f.shortage.stock)} units and store orders need ${fmtN(f.shortage.need)} by ${esc(f.shortage.by)}.${f.shortage.supplier ? ` The other ${fmtN(f.shortage.need - f.shortage.stock)} wait on ${esc(f.shortage.supplier)}'s late truck: see the line to call them.` : ""}</b></p>` : ""}`;
         return;
       }
       if (f.message) { v.className = "verdict on no"; v.innerHTML = `<div class="big">Nothing can ship</div><p>${esc(f.message)}</p>`; return; }
@@ -190,14 +190,14 @@ async function checkLot(raw) {
     v.innerHTML = `<div class="big">${dym.length && !/^[0-9a-f]{4,8}$/i.test(dym[0]) ? "Which item?" : "Not found"}</div><p>${esc(j.message || `No lot ${raw} in stock at this site.`)}</p>${dym.length ? `<div class="chips">${dym.map(c => `<button type="button" data-c="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}`;
     return;
   }
-  const ship = j.verdict === "SHIP";
+  const ship = j.verdict === "SHIP", check = j.verdict === "CHECK";
   const how = j.how === "prefix" ? `<p class="warn"><b>Matched by its first characters: check that the label says LOT ${esc(j.lot)} before you act on this.</b></p>`
             : j.readAs && j.readAs !== j.lot ? `<p>Read \u201c${esc(raw.slice(0, 60))}\u201d as lot ${esc(j.lot)}.</p>` : "";
   v.className = "verdict on " + (ship ? "yes" : "no");
-  v.innerHTML = `<div class="big">${ship ? "Ship it" : "Don't ship"}</div>${how}
+  v.innerHTML = `<div class="big">${ship ? "Ship it" : check ? "Check the carton" : "Don't ship"}</div>${how}
     ${j.warning ? `<p class="warn"><b>${esc(j.warning)}</b></p>` : ""}
     <p><b>${esc(j.itemName)}</b>, lot ${esc(j.lot)}: expires ${esc(fmtD(j.expires))}, ${j.daysLeft <= 0 ? "already expired" : pl(j.daysLeft, "day") + " left"}.</p>
-    ${ship ? (j.isFefoPick ? "<p>This is the oldest lot that can still ship.</p>" : `<p>Fine to ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner and should go first.</p>`)
+    ${check ? `<p>${j.datesOk ? `By its dates lot <b>${esc(j.lot)}</b> could ship. Hold the carton until the label and the lot match.` : `Hold the carton until the label and the lot match.${j.takeInstead ? ` For ${esc(j.itemName)}, take lot <b>${esc(j.takeInstead.lot)}</b> instead.` : ""}`}</p>` : ship ? (j.isFefoPick ? "<p>This is the oldest lot that can still ship.</p>" : `<p>Fine to ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner and should go first.</p>`)
            : (j.takeInstead ? `<p>Take lot <b>${esc(j.takeInstead.lot)}</b> instead (expires ${esc(fmtD(j.takeInstead.expires))}, ${fmtN(j.takeInstead.quantity)} units).</p>` : "<p>No lot of this item can ship.</p>")}`;
 }
 $("#verdict").addEventListener("click", e => { const c = e.target.dataset?.c; if (c) { $("#lot").value = c; checkLot(c); } });

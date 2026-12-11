@@ -35,10 +35,10 @@ async function lot(code, gtin, g) {
   const j = await get(API + "/lot?code=" + encodeURIComponent(code) + (gtin ? "&gtin=" + encodeURIComponent(gtin) : ""));
   if (g !== gen) return;
   if (!j.found) { main.innerHTML = `<div class="verdict no"><div class="big">Not found</div><p>${esc(j.message || `No lot ${code} in stock here.`)}</p></div>`; return; }
-  const ship = j.verdict === "SHIP";
-  main.innerHTML = `<div class="verdict ${ship ? "yes" : "no"}"><div class="big">${ship ? "Ship it" : "Don't ship"}</div>
-    ${j.warning ? `<p><b>${esc(j.warning)}</b></p>` : ""}<p><b>${esc(j.itemName)}</b><br>Lot ${esc(j.lot)}, expires ${esc(fmtD(j.expires))} (${j.daysLeft <= 0 ? "expired" : j.daysLeft + " days left"}).</p></div>
-    ${ship ? (j.isFefoPick ? '<p class="d">Oldest lot that can still ship: take this one.</p>' : `<p class="d">It can ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner: take that first.</p>`)
+  const ship = j.verdict === "SHIP", check = j.verdict === "CHECK";
+  main.innerHTML = `<div class="verdict ${ship ? "yes" : "no"}"><div class="big">${ship ? "Ship it" : check ? "Check the carton" : "Don't ship"}</div>
+    ${j.how === "prefix" ? `<p><b>Matched by its first characters: check that the label says LOT ${esc(j.lot)}.</b></p>` : ""}${j.warning ? `<p><b>${esc(j.warning)}</b></p>` : ""}<p><b>${esc(j.itemName)}</b><br>Lot ${esc(j.lot)}, expires ${esc(fmtD(j.expires))} (${j.daysLeft <= 0 ? "expired" : j.daysLeft + " days left"}).</p></div>
+    ${check ? `<p class="d">${j.datesOk ? `By its dates lot <b>${esc(j.lot)}</b> could ship. Hold the carton until the label and the lot match.` : `Hold the carton until the label and the lot match.${j.takeInstead ? ` For ${esc(j.itemName)}, take lot <b>${esc(j.takeInstead.lot)}</b>.` : ""}`}</p>` : ship ? (j.isFefoPick ? '<p class="d">Oldest lot that can still ship: take this one.</p>' : `<p class="d">It can ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner: take that first.</p>`)
            : (j.takeInstead ? `<p class="d">Stores need 21 days of shelf life. Take lot <b>${esc(j.takeInstead.lot)}</b> instead: expires ${esc(fmtD(j.takeInstead.expires))}, ${fmtN(j.takeInstead.quantity)} units.</p>` : '<p class="d">No lot of this item can ship.</p>')}`;
 }
 function route() {

@@ -20,8 +20,14 @@ ClassMethod Next(item As %String, site As %String = "LOC-WARE-001", days As %Int
 			set lot.reason = "expires within "_days_" days"  do out.skipped.%Push(lot)
 		} elseif out.lot = "" {
 			set out.lot = lot
+		} else {
+			do:'$isobject(out.%Get("then")) out.%Set("then", [])
+			do out.then.%Push(lot)
 		}
 	}
+	// when store orders this week need more than the shippable lots hold, say so and name the supplier line that covers it
+	set s = ..Shortage(item)
+	set:s'="" out.shortage = {}.%FromJSON(s)
 	if out.lot = "" set out.message = $select(out.skipped.%Size():"No lot of "_out.itemName_" can ship: every lot in stock is expired or expires within "_days_" days.", 1:"No stock of "_out.itemName_" at "_site_".")
 	quit out
 }
@@ -55,10 +61,27 @@ ClassMethod Verdict(lotCode As %String, gtin As %String = "") As %DynamicObject
 		} elseif gi '= item {
 			set v.warning = "The label's GTIN is for "_##class(FloorLoop.Util).ProductName(gi)_", but lot "_lotno_" is "_n.itemName_". Check the carton before it ships."
 		}
+		// a label that doesn't match the lot (or a GTIN we can't read) is never a green light
+		if v.%Get("warning") '= "" set v.datesOk = v.ship, v.ship = 0, v.verdict = "CHECK"
 	}
 	quit v
 }
 
+
+ClassMethod Shortage(item As %String) As %String [ Language = python ]
+{
+import json, iris, floorloop.suppliers as S
+s = S.shortages().get(item)
+if not s:
+    return ""
+s["supplierLine"], s["supplier"] = "", ""
+rs = iris.sql.exec("SELECT supplierId, supplierName, shortParts FROM FloorLoop_Data.SupplierCall WHERE callNow = 1")
+for r in rs:
+    if item in str(r[2] or "").split(","):
+        s["supplierLine"], s["supplier"] = "C-" + r[0], r[1]
+        break
+return json.dumps(s)
+}
 
 ClassMethod ResolveLot(raw As %String) As %String [ Language = python ]
 {
