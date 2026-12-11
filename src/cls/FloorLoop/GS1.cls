@@ -8,6 +8,8 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Routes>
 <Route Url="/:gtin/10/:lot" Method="GET" Call="Resolve"/>
 <Route Url="/:gtin" Method="GET" Call="Item"/>
+<Route Url="/:gtin/10/:lot" Method="HEAD" Call="Resolve"/>
+<Route Url="/:gtin" Method="HEAD" Call="Item"/>
 </Routes>
 }
 
