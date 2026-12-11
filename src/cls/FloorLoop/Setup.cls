@@ -93,6 +93,7 @@ ClassMethod Reset() As %String
 	}
 	do ..BuildCubes()
 	set out = ..RaiseIssues()
+	do ##class(FloorLoop.Interop.Tasks).CancelAll()
 	do ##class(FloorLoop.Interop.Tasks).OpenAll()
 	quit out
 }

@@ -204,9 +204,10 @@ ClassMethod Done(key As %String) As %Status
 	}
 	// who closed it: one of the app's own channels, never free text from the internet
 	set by = $zconvert(body.by, "L")  set:'$listfind($listbuild("web", "phone", "qr", "sheet"), by) by = "floor"
-	set note = $translate($zstrip(body.note, "<>W"), "<>", "")
+	// tags are dropped with their text inside the brackets, then any stray bracket
+	set note = $translate($zstrip(##class(%Regex.Matcher).%New("<[^>]*>", body.note).ReplaceAll(""), "<>W"), "<>", "")
 	// who on the floor did it (optional, typed once and kept on the device): goes into SCO's resolutionUser and the note
-	set who = $zstrip($translate($extract(body.who, 1, 30), "<>""&\/{}[]", ""), "<>WC")
+	set who = $zstrip($translate($extract(##class(%Regex.Matcher).%New("<[^>]*>", body.who).ReplaceAll(""), 1, 30), "<>""&\/{}[]", ""), "<>WC")
 	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
 	set r = ..CloseLine(key, by, who, note, ..Host())
 	set:r.http=404 %response.Status = "404 Not Found"
@@ -239,7 +240,7 @@ ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note A
 	set res = ..Act(line.kind, line.objects, $select(who'="":$extract(who_" ("_by_")", 1, 80), 1:by))
 	set res.key = key, res.kind = line.kind, res.title = line.title, res.issues = line.issues
 	set closed = 0, left = 0, total = 0, it = res.issues.%GetIterator(), fpBefore = ..CacheFP()
-	set comment = $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_$select(who'="":who_" ", 1:"")_$case(by, "inbox":"in SCO's Workflow inbox", :"on "_by)_")", 1, 500), user = $extract("Floor Loop ("_by_$select(who'="":": "_who, 1:"")_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
+	set comment = $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" ("_$select(who'="":"by "_who_" ", 1:"")_$case(by, "inbox":"in SCO's Workflow inbox", :"on "_by)_")", 1, 500), user = $extract("Floor Loop ("_by_$select(who'="":": "_who, 1:"")_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
 	while it.%GetNext(.k, .uid) {
 		set id = ""
 		&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)

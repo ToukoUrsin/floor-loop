@@ -13,6 +13,11 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <parameter name='MAXLEN'  value='50' />
 </parameters>
 </property>
+<property name='Note' type='%String' instantiate='0' >
+<parameters>
+<parameter name='MAXLEN'  value='200' />
+</parameters>
+</property>
 <property name='User' type='%String' instantiate='0' >
 <parameters>
 <parameter name='MAXLEN'  value='128' />
@@ -26,11 +31,13 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <assign property="callrequest.%Subject" value="request.Subject" action="set" />
 <assign property="callrequest.%Message" value="request.Message" action="set" />
 <assign property="callrequest.%Actions" value="&quot;Done&quot;" action="set" />
+<assign property="callrequest.%FormFields" value="&quot;Note&quot;" action="set" />
 <assign property="callrequest.LineKey" value="request.LineKey" action="set" />
 </request>
 <response type='EnsLib.Workflow.TaskResponse' >
 <assign property="context.Action" value="callresponse.%Action" action="set" />
 <assign property="context.User" value="callresponse.%UserName" action="set" />
+<assign property="context.Note" value="$extract(callresponse.%FormValues.GetAt(&quot;Note&quot;),1,200)" action="set" />
 </response>
 </call>
 <sync name='Wait for the floor' calls='Floor inbox' type='all' xpos='200' ypos='350' />
@@ -41,6 +48,7 @@ XData BPL [ XMLNamespace = "http://www.intersystems.com/bpl" ]
 <request type='FloorLoop.Interop.CloseLine' >
 <assign property="callrequest.LineKey" value="request.LineKey" action="set" />
 <assign property="callrequest.Who" value="context.User" action="set" />
+<assign property="callrequest.Note" value="context.Note" action="set" />
 </request>
 <response type='FloorLoop.Interop.Result' />
 </call>

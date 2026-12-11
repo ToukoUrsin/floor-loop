@@ -25,7 +25,8 @@ Method CloseLine(pRequest As FloorLoop.Interop.CloseLine, Output pResponse As Fl
 	set who = pRequest.Who, pResponse = ##class(FloorLoop.Interop.Result).%New()
 	// a task Floor Loop completed itself (user "Floor Loop (...)") was done on the page or phone, which closed the Issues already
 	if $extract(who, 1, 12) = "Floor Loop (" { set pResponse.summary = {"key":(pRequest.LineKey), "already":true, "message":("Done on the page by "_$extract(who, 13, *-1)_"; its Issues were closed there.")}.%ToJSON()  quit $$$OK }
-	set r = ##class(FloorLoop.REST).CloseLine(pRequest.LineKey, "inbox", who, "", ##class(FloorLoop.Interop.Tasks).Host())
+	set note = $translate($zstrip(##class(%Regex.Matcher).%New("<[^>]*>", pRequest.Note).ReplaceAll(""), "<>WC"), "<>", "")
+	set r = ##class(FloorLoop.REST).CloseLine(pRequest.LineKey, "inbox", who, note, ##class(FloorLoop.Interop.Tasks).Host())
 	set pResponse.summary = r.body.%ToJSON()
 	quit $$$OK
 }

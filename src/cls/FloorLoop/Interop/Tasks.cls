@@ -53,6 +53,20 @@ ClassMethod Complete(key As %String, who As %String) As %Integer
 	quit n
 }
 
+/// Reset: cancel every open Floor Loop task (its process ends without closing anything), so the inbox is rebuilt in the new line order.
+ClassMethod CancelAll() As %Integer
+{
+	set n = 0
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT r.ID AS id FROM EnsLib_Workflow.TaskResponse r JOIN FloorLoop_Interop.LineTask t ON t.ID = r.TaskStatus_Request WHERE r.TaskStatus_IsComplete = 0")
+	quit:rs.%SQLCODE<0 0
+	while rs.%Next() {
+		set task = ##class(EnsLib.Workflow.TaskResponse).%OpenId(rs.%Get("id"))
+		continue:'$isobject(task)
+		set:$$$ISOK(##class(EnsLib.Workflow.Engine).CompleteTask(task, "")) n = n + 1
+	}
+	quit n
+}
+
 /// After a reset or a reopen: hand the lines without a task to the process, through the Line Feed service.
 ClassMethod OpenAll() As %Integer
 {

@@ -30,10 +30,12 @@ function pooled(d, name) { const v = kv(d, name); let r = 0, b = 0; v.forEach(x 
 
 function headline() {
   const open = k => lines.filter(l => l.kind === k && !l.done);
+  // counts are what is left to do; the lines already done are named, so the totals on the cards below still add up
+  const dn = k => { const n = lines.filter(l => l.kind === k && l.done).length; return n ? ` (${n} done)` : ""; };
   const s = open("supplier").length, st = open("store").length, lo = open("lot").length, tr = open("truck").length, dm = open("damp")[0], la = open("late")[0];
-  const today = [s && `call ${pl(s, "supplier")}`, st && `${s ? "" : "call "}${pl(st, "store")}`].filter(Boolean).join(" and ");
-  const parts = [today, la && la.facts.fromStock && `ship ${pl(la.facts.fromStock, "late order")}`, lo && `pull lots of ${pl(lo, "item")}`].filter(Boolean);
-  const mon = [dm && "damp air", tr && `keep ${pl(tr, "truck")} wrapped`].filter(Boolean);
+  const today = [s && `call ${pl(s, "supplier")}${dn("supplier")}`, st && `${s ? "" : "call "}${pl(st, "store")}${dn("store")}`].filter(Boolean).join(" and ");
+  const parts = [today, la && la.facts.fromStock && `ship ${pl(la.facts.fromStock, "late order")}`, lo && `pull lots of ${pl(lo, "item")}${dn("lot")}`].filter(Boolean);
+  const mon = [dm && "damp air", tr && `keep ${pl(tr, "truck")} wrapped${dn("truck")}`].filter(Boolean);
   $("#headline").innerHTML = (parts.length ? `Today: ${esc(parts.join(", "))}.` : "Today: nothing left to do.") + (mon.length ? ` <span class="n">Monday: ${esc(mon.join(", "))}.</span>` : "");
 }
 

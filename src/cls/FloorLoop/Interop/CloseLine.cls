@@ -7,6 +7,9 @@ Property LineKey As %String(MAXLEN = 40);
 /// the IRIS user who completed the task
 Property Who As %String(MAXLEN = 128);
 
+/// the note typed in the task's Note field, if any
+Property Note As %String(MAXLEN = 200);
+
 Storage Default
 {
 <Data name="CloseLineDefaultData">
@@ -16,6 +19,9 @@ Storage Default
 </Value>
 <Value name="2">
 <Value>Who</Value>
+</Value>
+<Value name="3">
+<Value>Note</Value>
 </Value>
 </Data>
 <DefaultData>CloseLineDefaultData</DefaultData>
