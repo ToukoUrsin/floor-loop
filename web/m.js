@@ -13,23 +13,31 @@ async function retry(fn, g) {
   }
   if (g === gen) main.innerHTML = "<h1>The server didn't answer</h1><p class='d'>Reload the page to try again.</p>";
 }
+// SCO's options for the line (action scenarios from its SCO issue analysis): the recommended one is picked; Done sends the pick
+function optsHTML(l, id) {
+  const a = l.analysis, o = (a && a.status === "workflow" && a.options || []).filter(x => x.feasible);
+  if (o.length < 2) return "";
+  const usd = v => "USD " + Math.round(v).toLocaleString("en-US");
+  return `<div class="opts" role="radiogroup" aria-label="SCO's options for this line"><span class="ol">SCO's options</span>${o.map(x => `<label class="opt" title="${esc(x.description || "")}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${x.recommended ? " checked" : ""}><b>${esc(x.n)}</b> ${esc(x.name)}${x.recommended ? ' <span class="c">recommended</span>' : x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
+}
+function pickedOpt(root) { const r = root.querySelector('.opts input:checked'); return r ? r.value : ""; }
 async function line(key, g) {
   const l = await get(API + "/lines/" + encodeURIComponent(key));
   if (g !== gen) return;
   if (l.error) { main.innerHTML = `<h1>${l.error === "server" ? "Server error" : "No such line"}</h1><p class="d">${esc(l.message)}</p>`; return; }
   if (l.done) { main.innerHTML = `<div class="kind">Done \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}</p><button class="btn ghost" id="undo">Undo: put it back on the list</button><div class="after" id="after"></div>`; undoBtn(key, g); return; }
   if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
-  main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}${l.do ? `<p class="do">${esc(l.do)}</p><details class="why"><summary>Why, and the numbers</summary><p class="d">${esc(l.detail)}</p></details>` : `<p class="d">${esc(l.detail)}</p>`}
+  main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}${l.do ? `<p class="do">${esc(l.do)}</p><details class="why"><summary>Why, and the numbers</summary><p class="d">${esc(l.detail)}</p></details>` : `<p class="d">${esc(l.detail)}</p>`}${optsHTML(l, "m")}
     <label class="sr" for="who">Your name for SCO's record</label><input id="who" class="note" maxlength="30" autocomplete="name" placeholder="Your name (optional)" value="${esc(savedWho())}">
     <label class="sr" for="note">Note for SCO</label><input id="note" class="note" maxlength="200" placeholder="Note for SCO (optional)">
     <button class="btn big" id="done">Done</button><div class="after" id="after"></div>`;
   document.getElementById("done").onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026"; const typed = document.getElementById("note").value.trim(), who = document.getElementById("who").value.trim(); try { localStorage.setItem("fl-who", who); } catch {}
     try {
-      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone", note: typed, who})});
+      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone", note: typed, who, option: pickedOpt(main)})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
-      b.textContent = "Done \u2713"; document.getElementById("after").innerHTML = `${esc(`Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} with the note: ${j.note}${typed ? ". " + typed : ""}.`)} <button class="btn ghost" id="undo">Undo</button>`; document.getElementById("note").disabled = true; undoBtn(key, g);
+      b.textContent = "Done \u2713"; document.getElementById("after").innerHTML = `${esc(`Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} with the note: ${j.note}${typed ? ". " + typed : ""}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`)} <button class="btn ghost" id="undo">Undo</button>`; document.getElementById("note").disabled = true; main.querySelectorAll(".opts input").forEach(i => { i.disabled = true; }); undoBtn(key, g);
     } catch (err) { b.disabled = false; b.textContent = "Done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
   };
 }

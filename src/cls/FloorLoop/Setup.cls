@@ -43,6 +43,7 @@ ClassMethod Run(force As %Boolean = 0, live As %Boolean = 1) As %Status
 		do ..Log("issues: "_..RaiseIssues())
 		do ..WebApps()
 		do ..Production()
+		do ..Log("SCO issue analyses queued: "_..Analyse())
 		do ..Log("Floor Loop install: done")
 	} catch ex {
 		set sc = ex.AsStatus()
@@ -86,6 +87,12 @@ ClassMethod Reset() As %String
 	&sql(UPDATE FloorLoop_Data.LateShip SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(DELETE FROM FloorLoop_Data.LotAction)
 	&sql(DELETE FROM FloorLoop_Data.Scan)
+	// SCO's option tasks for the Issues about to go: cancelled, so their analysis processes end without closing anything
+	set role = ##class(FloorLoop.Interop.LineAnalysis).#ROLE
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = ? AND TaskStatus_IsComplete = 0", role)
+	while rs.%Next() { set t = ##class(EnsLib.Workflow.TaskResponse).%OpenId(rs.ID)  do:$isobject(t) ##class(EnsLib.Workflow.Engine).CompleteTask(t, "") }
+	// analyses SCO has not started yet: dropped, so its queue never runs one for an Issue that is gone
+	do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = ? AND status = 'created'", "FloorLoop Line Analysis")
 	set list = $listfromstring(..#ISSUEKPIS)
 	for i=1:1:$listlength(list) {
 		set k = $list(list, i)
@@ -241,6 +248,15 @@ ClassMethod CreateKPIs() As %String
 ClassMethod RaiseIssues() As %String
 {
 	do ..EnsureCSP()
+	// an option the floor just picked is on its way through SCO's completeissueworkflow (a few seconds): let SCO close
+	// those Issues first, or this rerun of the KPIs would close them as no longer valid, without the floor's note
+	set t0 = $zhorolog
+	for {
+		set u = "", busy = 0
+		for { set u = $order(^FloorLoop("completing", u), 1, t)  quit:u=""  if $zhorolog - t > 15 { kill ^FloorLoop("completing", u) } else { set busy = 1 } }
+		quit:'busy||($zhorolog - t0 > 10)
+		hang 0.2
+	}
 	set out = {}
 	set list = $listfromstring(..#ISSUEKPIS)
 	for i=1:1:$listlength(list) {
@@ -250,7 +266,49 @@ ClassMethod RaiseIssues() As %String
 		set sc = ##class(SC.Core.Util.KpiIssueUtil).updateIssuesForKpi(def, .total, .new, .exist, .closed)
 		do out.%Set(name, {"total":(+$get(total)), "new":(+$get(new)), "closed":(+$get(closed)), "ok":($$$ISOK(sc))})
 	}
+	// SCO's issue analysis for the lines that need one, in its own process (nobody waits for it)
+	job ##class(FloorLoop.Setup).Analyse()
 	quit out.%ToJSON()
+}
+
+/// SCO's issue analysis for each Floor Loop line still to do: one run per line, on its first open Issue (the line's Issues all
+/// share the same facts). The Issue names the business process FloorLoop.Interop.LineAnalysis in processName and gets a run
+/// through SCO's analytics API (IssueApiImpl:RunIssueAnalysis, the call behind POST /api/SC/scbi/v1/runissueanalysis/:uid);
+/// SCO's Queue Issue Analysis service starts it. Also keeps SCO's states in step: an open Issue whose analysis already waits
+/// in Workflow is put in status workflow, and a closed Issue whose option task still waits gets that task cancelled.
+/// Returns the runs queued.
+ClassMethod Analyse() As %Integer
+{
+	set proc = "FloorLoop Line Analysis", n = 0
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM Ens_Config.Item WHERE Name = ? AND Enabled = 1", proc)
+	quit:'rs.%Next()||'rs.n||'##class(Ens.Director).IsProductionRunning() 0
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT issueId, status, workflowId FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = ? ORDER BY issueId, ID", proc)
+	while rs.%Next() { set last(rs.issueId) = $listbuild(rs.status, rs.workflowId) }
+	set busy = $listbuild("created", "in progress", "running custom bp", "awaiting sam run", "running sam", "workflow")
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, uid, status, processName FROM SC_Data.Issue WHERE triggerObjectId %STARTSWITH 'FloorLoop'")
+	while rs.%Next() {
+		set id = rs.ID, st = rs.status, a = $get(last(id)), ast = $listget(a, 1), task = $listget(a, 2)
+		set iss(rs.uid) = $listbuild(id, st, rs.processName, ast)
+		if (st = "closed") && (ast = "workflow") && (task '= "") { set t = ##class(EnsLib.Workflow.TaskResponse).%OpenId(task)  do:$isobject(t)&&'t.%TaskStatus.IsComplete ##class(EnsLib.Workflow.Engine).CompleteTask(t, "") }
+		if (st = "open") && (ast = "workflow") { do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET status = 'workflow' WHERE ID = ? AND status = 'open'", id) }
+	}
+	// the lines as the floor sees them (the cached list, rebuilt only if an Issue changed)
+	set all = {}.%FromJSON(##class(FloorLoop.REST).LinesCached(##class(FloorLoop.Interop.Tasks).Host())), it = all.lines.%GetIterator()
+	while it.%GetNext(.i, .l) {
+		continue:l.done
+		set lead = "", wait = 0, jt = l.issues.%GetIterator()
+		while jt.%GetNext(.j, .uid) {
+			set x = $get(iss(uid))  continue:x=""
+			if $listfind(busy, $list(x, 4)) { set wait = 1  quit }
+			set:(lead="")&&($list(x, 2)="open") lead = uid
+		}
+		continue:wait||(lead="")
+		set x = iss(lead)
+		do:$list(x, 3)'=proc ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET processName = ? WHERE ID = ?", proc, $list(x, 1))
+		set r = ##class(SC.Core.API.KPI.IssueApiImpl).RunIssueAnalysis(lead, {"processName":(proc)}, .code)
+		set:$get(code)=201 n = n + 1
+	}
+	quit n
 }
 
 /// For reviewers after an install (docker or IPM): one line per check, then "ALL OK" or the count that failed.
@@ -275,15 +333,18 @@ ClassMethod Verify() As %Integer
 		set ok = $isobject(v) && $isobject(v.values) && (v.values.%Size()>0)
 		do ..Check(ok, "SCO Business KPI "_k_$select(ok:" = "_v.values.%Get(0).value, 1:" has no value"), .bad)
 	}
+	set (w, c, q) = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT status, COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = 'FloorLoop Line Analysis' GROUP BY status")
+	while rs.%Next() { if rs.status = "workflow" { set w = rs.n } elseif rs.status = "completed" { set c = c + rs.n } elseif $listfind($listbuild("created", "in progress", "running custom bp"), rs.status) { set q = q + rs.n } }
+	do ..Check(w+c+q>0, "SCO issue analyses by FloorLoop.Interop.LineAnalysis: "_w_" lines wait for the floor's pick, "_c_" done, "_q_" queued (the first run takes about a minute)", .bad)
 	for i=1:1:$length(..#ISSUEKPIS, ",") {
 		set k = $piece(..#ISSUEKPIS, ",", i)
-		&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE triggerObjectId = :k AND status = 'open')
+		&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE triggerObjectId = :k AND status IN ('open', 'workflow'))
 		do ..Check(n>0, "open SCO Issues raised by "_k_": "_n, .bad)
 	}
 	set d = ##class(%DeepSee.UserLibrary.Utils).%OpenFolderItem("FloorLoop/Sam.dashboard", .sc)
 	do ..Check($isobject(d), "IRIS BI dashboard FloorLoop/Sam"_$select($isobject(d):" with "_d.widgets.Count()_" widgets", 1:" missing"), .bad)
 	set prod = ##class(Ens.Director).GetActiveProductionName()
-	for item = "FloorLoop Weather Feed", "FloorLoop Floor Planner", "FloorLoop Issue Operation", "FloorLoop Floor Tasks", "FloorLoop Floor", "FloorLoop Line Feed" {
+	for item = "FloorLoop Weather Feed", "FloorLoop Floor Planner", "FloorLoop Issue Operation", "FloorLoop Floor Tasks", "FloorLoop Floor", "FloorLoop Line Feed", "FloorLoop Line Analysis", "FloorLoop Issue Options" {
 		&sql(SELECT COUNT(*) INTO :n FROM Ens_Config.Item WHERE Production = :prod AND Name = :item)
 		do ..Check(n>0, "production item """_item_""" in "_prod, .bad)
 	}
@@ -393,12 +454,16 @@ ClassMethod Production() As %Status
 	quit:'$isobject(prod) $$$ERROR($$$GeneralError, "no production "_prodName)
 	// the Workflow role whose inbox gets one task per open line (the operation below carries the role's name)
 	do ##class(FloorLoop.Interop.Tasks).Role("judge,SuperUser,_SYSTEM,irisowner,admin")
+	// the role of SCO's issue-analysis option tasks (one per Issue, no members: the floor picks with Done)
+	if '##class(EnsLib.Workflow.RoleDefinition).%ExistsId(##class(FloorLoop.Interop.LineAnalysis).#ROLE) { do ##class(EnsLib.Workflow.RoleDefinition).CreateRole(##class(FloorLoop.Interop.LineAnalysis).#ROLE) }
 	set items = $listbuild($listbuild("FloorLoop Weather Feed","FloorLoop.Interop.WeatherService","CallInterval",3600),
 	                       $listbuild("FloorLoop Floor Planner","FloorLoop.Interop.FloorPlanner","",""),
 	                       $listbuild("FloorLoop Issue Operation","FloorLoop.Interop.IssueOperation","",""),
 	                       $listbuild("FloorLoop Floor Tasks","FloorLoop.Interop.FloorTasks","",""),
 	                       $listbuild("FloorLoop Floor","EnsLib.Workflow.Operation","",""),
-	                       $listbuild("FloorLoop Line Feed","FloorLoop.Interop.LineFeed","",""))
+	                       $listbuild("FloorLoop Line Feed","FloorLoop.Interop.LineFeed","",""),
+	                       $listbuild("FloorLoop Line Analysis","FloorLoop.Interop.LineAnalysis","",""),
+	                       $listbuild("FloorLoop Issue Options","EnsLib.Workflow.Operation","",""))
 	set changed = 0
 	for i=1:1:$listlength(items) {
 		set it = $list(items, i), name = $list(it,1)
@@ -413,6 +478,14 @@ ClassMethod Production() As %Status
 		}
 		do prod.Items.Insert(item)
 		set changed = 1
+	}
+	// SCO's Queue Issue Analysis service starts one queued analysis per call: every second, so a fresh floor is analysed in a minute
+	for j=1:1:prod.Items.Count() {
+		set item = prod.Items.GetAt(j)
+		continue:item.Name'="Queue Issue Analysis"
+		set has = 0
+		for k=1:1:item.Settings.Count() { set st = item.Settings.GetAt(k)  if st.Name="CallInterval" { set has = 1  if st.Value'=1 { set st.Value = 1, changed = 1 } } }
+		if 'has { set st = ##class(Ens.Config.Setting).%New(), st.Name = "CallInterval", st.Value = 1, st.Target = "Adapter"  do item.Settings.Insert(st)  set changed = 1 }
 	}
 	if changed {
 		set sc = prod.%Save()  quit:$$$ISERR(sc) sc

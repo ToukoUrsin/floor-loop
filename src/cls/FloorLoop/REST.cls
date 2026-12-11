@@ -170,6 +170,12 @@ ClassMethod PatchDone(host As %String, key As %String, fpBefore As %String, sco 
 	job:'ok ##class(FloorLoop.REST).WarmLines(host)
 }
 
+/// The last list built for this host, even if an Issue changed since (no rebuild): which Issues sit behind which line.
+ClassMethod CachedLines(host As %String) As %String
+{
+	quit $listget($get(^FloorLoop("linesCache", host)), 2)
+}
+
 ClassMethod LinesCached(host As %String) As %String
 {
 	set fp = ..CacheFP(), c = $get(^FloorLoop("linesCache", host))
@@ -209,6 +215,8 @@ ClassMethod Prewarm(host As %String) As %Status
 {
 	set t0 = $zhorolog
 	do ..LinesCached(host)
+	// SCO's issue analysis for the lines that have none yet (after a cold start: the Issues raised at build time)
+	job ##class(FloorLoop.Setup).Analyse()
 	do ..DashboardJSON()
 	for kind = "sheet", "labels" { do ..CachedPDF(kind, host) }
 	write "prewarm ", host, " ", $justify($zhorolog - t0, 0, 1), " s", !
@@ -238,7 +246,9 @@ ClassMethod Done(key As %String) As %Status
 	// who on the floor did it (optional, typed once and kept on the device): goes into SCO's resolutionUser and the note
 	set who = $zstrip($translate($extract(##class(%Regex.Matcher).%New("<[^>]*>", body.who).ReplaceAll(""), 1, 30), "<>""&\/{}[]", ""), "<>WC")
 	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
-	set r = ..CloseLine(key, by, who, note, ..Host())
+	// the option the floor picked among SCO's action scenarios for this line (A, B, C); none: the recommended one
+	set option = $zconvert($extract($zstrip(body.option, "*E'A"), 1, 2), "U")
+	set r = ..CloseLine(key, by, who, note, ..Host(), option)
 	set:r.http=404 %response.Status = "404 Not Found"
 	write r.body.%ToJSON()
 	quit $$$OK
@@ -252,6 +262,14 @@ ClassMethod Undo(key As %String) As %Status
 	while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l  quit } }
 	if '$isobject(line) { set %response.Status = "404 Not Found"  write {"error":("no line "_key), "message":("No line "_key_" on the list.")}.%ToJSON()  quit $$$OK }
 	if 'line.done { write {"key":(line.key), "already":true, "message":("Line "_line.n_" is open already.")}.%ToJSON()  quit $$$OK }
+	// a pick still on its way through SCO's completeissueworkflow (a few seconds) lands first, so it can't close the Issue again after the reopen
+	set t1 = $zhorolog
+	for {
+		set busy = 0, it = line.issues.%GetIterator()
+		while it.%GetNext(.k, .uid) { set:$data(^FloorLoop("completing", uid)) busy = 1 }
+		quit:'busy||($zhorolog - t1 > 10)
+		hang 0.1
+	}
 	set res = {}.%FromJSON(##class(FloorLoop.Setup).UndoPy(line.kind, line.objects.%ToJSON()))
 	// the same SCO Issues open again: what the Done wrote on them stays in the resolution note, after the reopening
 	set at = $zdatetime($ztimestamp, 3, 1, 3), it = line.issues.%GetIterator(), res.issues = []
@@ -271,6 +289,7 @@ ClassMethod Undo(key As %String) As %Status
 	kill ^FloorLoop("building", res.cube)
 	set issues = {}.%FromJSON(##class(FloorLoop.Setup).RaiseIssues())
 	kill ^FloorLoop("linesCache", host)
+	// SCO analyses the reopened Issues again (RaiseIssues queued them): new options, a new task waiting for the floor
 	// the inbox task comes back in its own process, so the floor never waits for it
 	job ##class(FloorLoop.Interop.Tasks).OpenAll()
 	set ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
@@ -281,7 +300,7 @@ ClassMethod Undo(key As %String) As %Status
 
 /// Close the SCO Issues behind one line of the list: from the page or phone (Done), or from the line's task in SCO's Workflow inbox (by = "inbox").
 /// Returns {http, body}.
-ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note As %String = "", host As %String = "") As %DynamicObject
+ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note As %String = "", host As %String = "", option As %String = "") As %DynamicObject
 {
 	set t0 = $zhorolog
 	// find the line in the cached list (the same answer the page shows; rebuilt only when an Issue or the hourly run changes it)
@@ -301,10 +320,15 @@ ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note A
 		quit {"http":404, "body":{"error":("no open line "_key), "message":("No line "_key_" on the list. Check the QR code.")}}
 	}
 	if line.done quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
-	set res = ..Act(line.kind, line.objects, $select(who'="":$extract(who_" ("_by_")", 1, 80), 1:by))
+	// the option picked among SCO's action scenarios (from the line's SCO issue analysis); none offered: no option
+	set pick = ..Pick(line, option)
+	set res = ..Act(line.kind, line.objects, $select(who'="":$extract(who_" ("_by_")", 1, 80), 1:by), $select((pick.n'="")&&'pick.recommended:"option "_pick.n_": "_pick.name, 1:""))
 	set res.key = key, res.kind = line.kind, res.title = line.title, res.issues = line.issues
 	set closed = 0, left = 0, total = 0, it = res.issues.%GetIterator(), fpBefore = ..CacheFP()
+	set res.option = pick
+	set:pick.n'="" res.note = $select(pick.recommended:res.note_" (SCO option "_pick.n_")", 1:"chose SCO option "_pick.n_": "_pick.name)
 	set comment = $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" ("_$select(who'="":"by "_who_" ", 1:"")_$case(by, "inbox":"in SCO's Workflow inbox", :"on "_by)_")", 1, 500), user = $extract("Floor Loop ("_by_$select(who'="":": "_who, 1:"")_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
+	set wf = 0
 	while it.%GetNext(.k, .uid) {
 		set id = ""
 		&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
@@ -313,10 +337,14 @@ ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note A
 		continue:'$isobject(issue)
 		set total = total + 1
 		continue:issue.status="closed"
+		// SCO analysed the Issue and waits in its Workflow for the floor's pick: send it through SCO's own completeissueworkflow
+		// (in a job: SCO's call takes about 5 s, and its business process closes the Issue right after; the floor doesn't wait)
+		if (issue.status = "workflow") && (pick.n '= "") { set wf = wf + 1, closed = closed + 1, ^FloorLoop("completing", uid) = $zhorolog  job ##class(FloorLoop.REST).CompleteOption(uid, pick.n, comment, at, user)  continue }
 		set sc = ##class(SC.Core.API.KPI.IssueApiImpl).closeIssueWithComment(issue, comment)
 		if $$$ISOK(sc) { set closed = closed + 1, issue.closeTime = at, issue.resolutionUser = user  do issue.%Save() }
 		else { set left = left + 1 }
 	}
+	set:wf res.workflow = {"process":"FloorLoop Line Analysis", "via":"SCO completeissueworkflow", "issues":(wf)}
 	// the IRIS BI cube catches up in its own process, so the floor never waits for it
 	if 'closed && ..WasDone(key) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 	set ^FloorLoop("building", res.cube) = ..Now()
@@ -331,22 +359,56 @@ ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note A
 	quit {"http":200, "body":(res)}
 }
 
+/// The option to send to SCO for a Done: the one asked for if the line's SCO analysis offers it, else its recommended one.
+ClassMethod Pick(line As %DynamicObject, option As %String) As %DynamicObject
+{
+	set a = line.analysis, out = {"n":""}
+	quit:'$isobject(a)||'$isobject(a.options) out
+	set it = a.options.%GetIterator()
+	while it.%GetNext(.i, .o) {
+		continue:'o.feasible
+		if (option '= "") && (o.n = option) { set out = {"n":(o.n), "name":(o.name), "recommended":(''o.recommended)}  quit }
+		set:o.recommended&&(out.n="") rec = {"n":(o.n), "name":(o.name), "recommended":true}
+	}
+	quit $select(out.n'="":out, $data(rec):rec, 1:out)
+}
+
+/// SCO's completeissueworkflow for one Issue (the call behind POST /api/SC/scbi/v1/completeissueworkflow/:uid), in its own job.
+/// SCO's process closes the Issue right after; then the floor's time and name go on it, as for the Issues closed directly.
+ClassMethod CompleteOption(uid As %String, option As %String, comment As %String, at As %String = "", user As %String = "")
+{
+	set r = ##class(SC.Core.API.KPI.IssueApiImpl).CompleteWorkflow(uid, {"selectedOption":(option), "comment":(comment)}, .code)
+	set ^FloorLoop("completeLog", uid) = $listbuild($zdatetime($ztimestamp, 3, 1, 3), option, $get(code), $select($isobject(r):r.%ToJSON(), 1:r))
+	if $get(code)'=200 { kill ^FloorLoop("completing", uid)  quit }
+	for k=1:1:100 {
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, status FROM SC_Data.Issue WHERE uid = ?", uid)
+		quit:'rs.%Next()
+		// only the two fields SCO leaves empty (its note and resolution type stay as its process wrote them)
+		if rs.status = "closed" { do:at'="" ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET closeTime = ?, resolutionUser = ? WHERE ID = ?", at, user, rs.ID)  quit }
+		quit:rs.status="open"
+		hang 0.1
+	}
+	kill ^FloorLoop("completing", uid)
+}
+
 /// What a Done means in Floor Loop's own tables for one line (its kind and the objects behind it); returns the SCO note and the cube to rebuild.
 /// ObjectScript on purpose: a Done may land in a web server job whose Python has not started yet.
-ClassMethod Act(kind As %String, objs As %DynamicArray, by As %String) As %DynamicObject
+ClassMethod Act(kind As %String, objs As %DynamicArray, by As %String, label As %String = "") As %DynamicObject
 {
 	set now = $zdatetime($ztimestamp, 3), it = objs.%GetIterator()
+	// what the floor did: the line's own action, or the other SCO option it chose (label)
+	set act = $extract($select(label'="":label, 1:$case(kind, "truck":"kept wrapped", "supplier":"called", "damp":"doors shut", "late":"shipped and confirmed", "store":"store called", :"pulled")), 1, 40)
 	set sql = $case(kind,
-		"truck": "UPDATE FloorLoop_Data.Truck SET action = 'kept wrapped', actionAt = ?, actionBy = ? WHERE shipment = ?",
-		"supplier": "UPDATE FloorLoop_Data.SupplierCall SET action = 'called', actionAt = ?, actionBy = ? WHERE supplierId = ?",
-		"damp": "UPDATE FloorLoop_Data.Damp SET action = 'doors shut', actionAt = ?, actionBy = ? WHERE site = ?",
-		"late": "UPDATE FloorLoop_Data.LateShip SET action = 'shipped and confirmed', actionAt = ?, actionBy = ? WHERE site = ?",
-		"store": "UPDATE FloorLoop_Data.Promise SET action = 'store called', actionAt = ?, actionBy = ? WHERE salesOrder = ?",
+		"truck": "UPDATE FloorLoop_Data.Truck SET action = ?, actionAt = ?, actionBy = ? WHERE shipment = ?",
+		"supplier": "UPDATE FloorLoop_Data.SupplierCall SET action = ?, actionAt = ?, actionBy = ? WHERE supplierId = ?",
+		"damp": "UPDATE FloorLoop_Data.Damp SET action = ?, actionAt = ?, actionBy = ? WHERE site = ?",
+		"late": "UPDATE FloorLoop_Data.LateShip SET action = ?, actionAt = ?, actionBy = ? WHERE site = ?",
+		"store": "UPDATE FloorLoop_Data.Promise SET action = ?, actionAt = ?, actionBy = ? WHERE salesOrder = ?",
 		: "")
 	while it.%GetNext(.i, .o) {
-		if sql '= "" { do ##class(%SQL.Statement).%ExecDirect(, sql, now, by, o)  continue }
+		if sql '= "" { do ##class(%SQL.Statement).%ExecDirect(, sql, act, now, by, o)  continue }
 		do ##class(%SQL.Statement).%ExecDirect(, "DELETE FROM FloorLoop_Data.LotAction WHERE lot = ?", o)
-		do ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO FloorLoop_Data.LotAction (lot, action, actionAt, actionBy) VALUES (?, 'pulled', ?, ?)", o, now, by)
+		do ##class(%SQL.Statement).%ExecDirect(, "INSERT INTO FloorLoop_Data.LotAction (lot, action, actionAt, actionBy) VALUES (?, ?, ?, ?)", o, act, now, by)
 	}
 	quit $case(kind,
 		"truck": {"note":"will keep the load wrapped on arrival", "cube":"FloorLoopTruck"},
@@ -362,6 +424,10 @@ ClassMethod Fingerprint() As %String
 {
 	set c = 0, m = ""
 	&sql(SELECT COUNT(*), MAX(lastUpdatedTime) INTO :c, :m FROM SC_Data.Issue WHERE triggerObjectId %STARTSWITH 'FloorLoop')
+	// SCO's issue analyses: a line shows its options once its analysis waits in Workflow
+	set a = 0, am = ""
+	&sql(SELECT COUNT(*), MAX(ID) INTO :a, :am FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = 'FloorLoop Line Analysis' AND status = 'workflow')
+	set m = m_"|"_a_"/"_am
 	// the hourly run rewrites the planner's tables; a rerun on the same data leaves the same sums, so the caches hold
 	set (s1, s2, s3, s4, s5) = ""
 	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(atStake),2) INTO :s1 FROM FloorLoop_Data.SupplierCall)
@@ -591,7 +657,7 @@ out = {
   "ordersDue7d": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Promise"),
   "ordersAtRisk": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Promise WHERE odds < 0.3"),
   "lotCodes": [r["c"] for r in db.q("SELECT lotNumber AS c FROM SC_Data.ProductInventory WHERE quantity > 0 ORDER BY lotNumber")],
-  "openIssues": {k: one("SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE status = 'open' AND triggerObjectId = ?", k) for k in kpis},
+  "openIssues": {k: one("SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE status IN ('open', 'workflow') AND triggerObjectId = ?", k) for k in kpis},
 }
 return json.dumps(out, default=str)
 }
@@ -625,7 +691,7 @@ ClassMethod Issue(uid As %String) As %Status
 ClassMethod IssuesJSON(line As %String, uid As %String, uids As %String = "") As %String [ Language = python ]
 {
 import json, floorloop.db as db
-cols = "uid, status, severity, urgency, triggerType, triggerObjectId, impactedObjectType, impactedObjectId, description, recordCreatedTime, lastUpdatedTime, closeTime, resolutionType, resolutionUser, resolutionNote"
+cols = "ID, uid, status, severity, urgency, triggerType, triggerObjectId, impactedObjectType, impactedObjectId, description, recordCreatedTime, lastUpdatedTime, closeTime, resolutionType, resolutionUser, resolutionNote"
 if uid:
     rows = db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE uid = ?", uid)
 elif uids:
@@ -638,6 +704,14 @@ elif line:
     rows = [r for u in l["issues"] for r in db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE uid = ?", u)]
 else:
     rows = db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE triggerObjectId %STARTSWITH 'FloorLoop' ORDER BY recordCreatedTime DESC")
+if uid or uids or line:
+    import floorloop.analysis as A
+    for r in rows:
+        a = A.record(r["ID"])
+        if a:
+            r["analysis"] = a
+for r in rows:
+    r.pop("ID", None)
 return json.dumps({"line": line or None, "source": "SC_Data.Issue (SCO Issue Management)", "count": len(rows), "issues": rows}, default=str)
 }
 
@@ -675,7 +749,7 @@ ClassMethod Reopen()
 
 ClassMethod Health() As %Status
 {
-	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE status = 'open' AND triggerObjectId %STARTSWITH 'FloorLoop')
+	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE status IN ('open', 'workflow') AND triggerObjectId %STARTSWITH 'FloorLoop')
 	write {"ok":true, "openIssues":(n), "asOf":(##class(FloorLoop.Util).AsOf())}.%ToJSON()
 	quit $$$OK
 }

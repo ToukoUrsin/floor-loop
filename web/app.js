@@ -67,6 +67,14 @@ function bars(sel, rows, max, ticks, warn, fmt = v => Math.round(v) + "%") {
   }).join("") + (ticks.length ? `<div class="legend"><i></i> watch and warning thresholds set on the SCO KPI</div>` : "");
 }
 
+// SCO's options for the line (action scenarios from its SCO issue analysis): the recommended one is picked; Done sends the pick
+function optsHTML(l, id) {
+  const a = l.analysis, o = (a && a.status === "workflow" && a.options || []).filter(x => x.feasible);
+  if (o.length < 2) return "";
+  const usd = v => "USD " + Math.round(v).toLocaleString("en-US");
+  return `<div class="opts" role="radiogroup" aria-label="SCO's options for this line"><span class="ol">SCO's options</span>${o.map(x => `<label class="opt" title="${esc(x.description || "")}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${x.recommended ? " checked" : ""}><b>${esc(x.n)}</b> ${esc(x.name)}${x.recommended ? ' <span class="c">recommended</span>' : x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
+}
+function pickedOpt(root) { const r = root.querySelector('.opts input:checked'); return r ? r.value : ""; }
 function lineHTML(l) {
   const sco = l.sco || {};
   const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
@@ -74,7 +82,7 @@ function lineHTML(l) {
   const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
   return `<li class="${l.kind}${l.done ? " done" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
     <div class="hd"><span class="kind">${KIND[l.kind]}${l.kind === "supplier" && (l.facts?.shortParts || []).length ? ` <span class="flag" title="Ranked first: this call fixes a part the DC is short of">\u00b7 short part, so first</span>` : ""}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
-    <div class="t">${esc(l.title)}</div>${l.do ? `<div class="do">${esc(l.do)}</div><details class="why"><summary>Why, and the numbers</summary><div class="d">${esc(l.detail)}</div></details>` : `<div class="d">${esc(l.detail)}</div>`}${l.done ? doneRow : openRow}</li>`;
+    <div class="t">${esc(l.title)}</div>${l.do ? `<div class="do">${esc(l.do)}</div><details class="why"><summary>Why, and the numbers</summary><div class="d">${esc(l.detail)}</div></details>` : `<div class="d">${esc(l.detail)}</div>`}${l.done ? doneRow : optsHTML(l, l.key) + openRow}</li>`;
 }
 function renderLines() {
   const keep = l => filter === "all" || (filter === "done" ? l.done : filter === "monday" ? l.when === "monday" : l.kind === filter);
@@ -126,14 +134,14 @@ $("#lines").addEventListener("click", async e => {
     return;
   }
   if (b.dataset.done) {
-    const key = b.dataset.done, note = b.closest("li").querySelector("input.note")?.value || "";
+    const key = b.dataset.done, note = b.closest("li").querySelector("input.note")?.value || "", option = pickedOpt(b.closest("li"));
     b.disabled = true; b.textContent = live ? "Closing\u2026" : "Waiting for IRIS\u2026";
     try {
       await waitLive();
       b.textContent = "Closing\u2026";
-      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note, who: $("#who").value.trim()})});
+      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note, option, who: $("#who").value.trim()})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
-      toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${j.note}${note ? ". " + note : ""}.`);
+      toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${j.note}${note ? ". " + note : ""}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`);
       await loadLive();
       // the IRIS BI cube behind the KPI tile rebuilds in the background: read the tiles once more when it is done
       settleTiles();

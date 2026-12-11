@@ -9,6 +9,9 @@ KPI_SUPPLIER = "FloorLoopSuppliersToCall"; KPI_DAMP = "FloorLoopDampAir"
 KPI_TRUCK = "FloorLoopTrucksToHold"; KPI_LOT = "FloorLoopLotsToPull"; KPI_PROMISE = "FloorLoopPromisesAtRisk"
 KPI_LATE = "FloorLoopLateToShip"
 KPIS = (KPI_SUPPLIER, KPI_PROMISE, KPI_LATE, KPI_LOT, KPI_DAMP, KPI_TRUCK)
+# an Issue still to do: open, or analysed by SCO and waiting in SCO's Workflow for the floor to pick an option
+OPEN = ("open", "workflow")
+PROCESS = "FloorLoop Line Analysis"
 
 def _day(ts):
     d = dt.datetime.strptime(str(ts)[:16], "%Y-%m-%d %H:%M")
@@ -23,21 +26,21 @@ def _n(k, word, plural=None):
 
 def issues():
     """The Floor Loop Issues in SCO that are open, or that the floor closed from Floor Loop."""
-    rows = db.q("SELECT uid, triggerObjectId, impactedObjectId, status, closeTime, lastUpdatedTime, resolutionNote, resolutionUser, recordCreatedTime FROM SC_Data.Issue "
-                "WHERE triggerObjectId IN (" + ",".join("?" * len(KPIS)) + ") AND (status = 'open' OR resolutionNote %STARTSWITH 'Floor Loop')", *KPIS)
+    rows = db.q("SELECT ID, uid, triggerObjectId, impactedObjectId, status, closeTime, lastUpdatedTime, resolutionNote, resolutionUser, recordCreatedTime FROM SC_Data.Issue "
+                "WHERE triggerObjectId IN (" + ",".join("?" * len(KPIS)) + ") AND (status IN ('open', 'workflow') OR resolutionNote %STARTSWITH 'Floor Loop')", *KPIS)
     by = collections.defaultdict(list)
     for r in rows:
         by[r["triggerObjectId"]].append(r)
     return by
 
 def open_issues():
-    return {k: [i for i in v if i["status"] == "open"] for k, v in issues().items()}
+    return {k: [i for i in v if i["status"] in OPEN] for k, v in issues().items()}
 
 def asof():
     return dt.datetime.strptime(iris.cls("FloorLoop.Util").AsOf(), "%Y-%m-%d")
 
 def _line(key, kind, when, title, detail, stake, iss, objects, facts=None, do=""):
-    closed = [i for i in iss if i["status"] != "open"]
+    closed = [i for i in iss if i["status"] not in OPEN]
     done = bool(iss) and len(closed) == len(iss)
     for i in closed:   # SCO 1.7.3's closeIssueWithComment leaves closeTime empty; lastUpdatedTime is when it closed
         i["closeTime"] = i["closeTime"] or i.get("lastUpdatedTime")
@@ -46,7 +49,29 @@ def _line(key, kind, when, title, detail, stake, iss, objects, facts=None, do=""
             "atStakeText": money.usd(stake), "facts": facts or {}, "issues": [i["uid"] for i in iss], "objects": objects,
             "done": done, "doneAt": str(last["closeTime"]) if done and last else None,
             "sco": {"note": last["resolutionNote"], "user": last["resolutionUser"], "closed": str(last["closeTime"]),
-                    "open": len(iss) - len(closed), "total": len(iss)} if last else {"open": len(iss), "total": len(iss)}}
+                    "open": len(iss) - len(closed), "total": len(iss)} if last else {"open": len(iss), "total": len(iss)},
+            "analysis": analysis(iss)}
+
+def analysis(iss):
+    """SCO's latest issue analysis of the line (run on its first open Issue): its options, and the one the floor picked."""
+    ids = [i["ID"] for i in iss or [] if i.get("ID")]
+    if not ids:
+        return None
+    r = db.q("SELECT TOP 1 ID, status, workflowId, actionTaken, runSequence, issueId FROM SC_Core_Data_Internal.IssueAnalysis "
+             "WHERE issueId IN (" + ",".join("?" * len(ids)) + ") AND processName = ? ORDER BY ID DESC", *ids, PROCESS)
+    if not r:
+        return None
+    a = iris.cls("SC.Core.Data.Internal.IssueAnalysis")._OpenId(r[0]["ID"])
+    if a is None:
+        return None
+    opts = []
+    for k in range(1, a.scenarios.Count() + 1):
+        s = a.scenarios.GetAt(k)
+        opts.append({"n": s.optionNumber, "name": s.optionName, "description": s.description, "recommended": bool(s.recommended),
+                     "cost": None if s.costImpact in ("", None) else float(s.costImpact),
+                     "hours": None if s.timeImpact in ("", None) else float(s.timeImpact), "feasible": bool(s.feasibility)})
+    return {"id": r[0]["ID"], "run": r[0]["runSequence"], "status": r[0]["status"], "process": PROCESS, "workflowTask": r[0]["workflowId"],
+            "chosen": r[0]["actionTaken"] or None, "options": opts}
 
 def build(host=""):
     by = issues()
