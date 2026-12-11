@@ -6,6 +6,8 @@
     if curl -s -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/api/floorloop/health | grep -q 200; then
       curl -s -m 60 -o /dev/null http://127.0.0.1:8080/api/floorloop/lines
       curl -s -m 60 -o /dev/null http://127.0.0.1:8080/api/floorloop/dashboard
+      curl -s -m 60 -o /dev/null http://127.0.0.1:8080/api/floorloop/weather
+      curl -s -m 60 -o /dev/null http://127.0.0.1:8080/api/floorloop/dashboard.pdf
       break
     fi
     sleep 1
