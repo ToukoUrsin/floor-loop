@@ -22,13 +22,19 @@ ClassMethod Next(item As %String, site As %String = "LOC-WARE-001", days As %Int
 			set out.lot = lot
 		}
 	}
+	if out.lot = "" set out.message = $select(out.skipped.%Size():"No lot of "_out.itemName_" can ship: every lot in stock is expired or expires within "_days_" days.", 1:"No stock of "_out.itemName_" at "_site_".")
 	quit out
 }
 
 /// Verdict for one physical lot (what a scanned label answers): SHIP if it is the lot FEFO picks or ships later,
 /// DON'T SHIP if expired or inside the window; always names the lot to take instead.
-ClassMethod Verdict(lotCode As %String) As %DynamicObject
+ClassMethod Verdict(lotCode As %String, gtin As %String = "") As %DynamicObject
 {
+	// what the person typed or scanned (spaces, "LOT ", "#", a pasted GS1 link, a (01)..(10).. string) -> one lot code
+	set r = {}.%FromJSON(..ResolveLot(lotCode))
+	if r.lot = "" quit {"found":false, "code":(lotCode), "read":(r.read), "message":(r.message), "didYouMean":(r.didYouMean), "isItem":(r.%Get("isItem"))}
+	set input = lotCode, lotCode = r.lot
+	set:gtin="" gtin = r.gtin
 	&sql(SELECT uid, productId, siteLocationId, lotNumber, expirationDate, quantity INTO :uid, :item, :site, :lotno, :exp, :qty
 	     FROM SC_Data.ProductInventory WHERE lotNumber = :lotCode OR uid = :lotCode)
 	if SQLCODE quit {"found":false, "code":(lotCode)}
@@ -41,7 +47,23 @@ ClassMethod Verdict(lotCode As %String) As %DynamicObject
 	set v.takeInstead = $select(v.ship:"", $isobject(n.lot):n.lot, 1:"")
 	set v.fefoLot = n.lot
 	set v.isFefoPick = $select($isobject(n.lot):(n.lot.uid=uid), 1:0)
+	set:r.how'="exact" v.readAs = r.read, v.how = r.how
+	if gtin '= "" {
+		set gi = ##class(FloorLoop.GS1).ItemFor(gtin)
+		if gi = "" {
+			set v.warning = ##class(FloorLoop.GS1).Why(gtin)
+		} elseif gi '= item {
+			set v.warning = "The label's GTIN is for "_##class(FloorLoop.Util).ProductName(gi)_", but lot "_lotno_" is "_n.itemName_". Check the carton before it ships."
+		}
+	}
 	quit v
+}
+
+
+ClassMethod ResolveLot(raw As %String) As %String [ Language = python ]
+{
+import json, floorloop.resolve as R
+return json.dumps(R.lot(raw))
 }
 
 }

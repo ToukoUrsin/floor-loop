@@ -13,22 +13,23 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 
 ClassMethod Resolve(gtin As %String, lot As %String) As %Status
 {
-	set item = ..ItemFor(gtin)
-	if item="" { set %response.Status = "404 Not Found"  write "unknown GTIN"  quit $$$OK }
+	// an unknown or mismatched GTIN still answers for the lot, with a warning to check the label
 	if $get(%request.CgiEnvs("HTTP_ACCEPT"))["application/json" {
 		set %response.ContentType = "application/json"
-		write ##class(FloorLoop.FEFO).Verdict(lot).%ToJSON()
+		set v = ##class(FloorLoop.FEFO).Verdict(lot, gtin)
+		set:'v.found %response.Status = "404 Not Found"
+		write v.%ToJSON()
 		quit $$$OK
 	}
-	set %response.Redirect = "/floorloop/m.html#lot="_$zconvert(lot,"O","URL")
+	set %response.Redirect = "/floorloop/m.html#lot="_$zconvert(lot,"O","URL")_"&gtin="_$zconvert(gtin,"O","URL")
 	quit $$$OK
 }
 
 ClassMethod Item(gtin As %String) As %Status
 {
 	set item = ..ItemFor(gtin)
-	if item="" { set %response.Status = "404 Not Found"  write "unknown GTIN"  quit $$$OK }
 	set %response.ContentType = "application/json"
+	if item="" { set %response.Status = "404 Not Found"  write {"error":"unknown GTIN", "gtin":(gtin), "message":(..Why(gtin))}.%ToJSON()  quit $$$OK }
 	write ##class(FloorLoop.FEFO).Next(item).%ToJSON()
 	quit $$$OK
 }
@@ -37,6 +38,19 @@ ClassMethod ItemFor(gtin As %String) As %String [ Language = python ]
 {
 import floorloop.gs1 as G
 return G.item_for(gtin) or ""
+}
+
+
+ClassMethod Why(gtin As %String) As %String [ Language = python ]
+{
+import floorloop.gs1 as G
+g = (gtin or "").strip()
+if not g.isdigit() or not 8 <= len(g) <= 14:
+    return "%s is not a GTIN: a GTIN is 8 to 14 digits." % g[:30]
+g = g.zfill(14)
+if G.check_digit(g[:13]) != g[13]:
+    return "GTIN %s has a wrong check digit (the last digit should be %s). Re-scan the label." % (g, G.check_digit(g[:13]))
+return "No CrunchCo item has GTIN %s. Check the label before it ships." % g
 }
 
 }

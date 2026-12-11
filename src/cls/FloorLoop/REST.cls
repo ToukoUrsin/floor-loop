@@ -12,7 +12,10 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 {
 <Routes>
 <Route Url="/fefo/:item" Method="GET" Call="FEFO"/>
+<Route Url="/lot" Method="GET" Call="LotQ"/>
+<Route Url="/lot/" Method="GET" Call="LotQ"/>
 <Route Url="/lot/:code" Method="GET" Call="Lot"/>
+<Route Url="/lot/(.+)" Method="GET" Call="Lot"/>
 <Route Url="/lines" Method="GET" Call="Lines"/>
 <Route Url="/lines/:key/done" Method="POST" Call="Done"/>
 <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
@@ -37,18 +40,41 @@ ClassMethod Host() As %String
 /// GET /fefo/:item?site=LOC-WARE-001&days=21  (task 2)
 ClassMethod FEFO(item As %String) As %Status
 {
-	set site = $get(%request.Data("site",1), "LOC-WARE-001"), days = $get(%request.Data("days",1))
-	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Product WHERE uid = :item)
-	if 'n { set %response.Status = "404 Not Found"  write {"error":"unknown item", "item":(item)}.%ToJSON()  quit $$$OK }
-	write ##class(FloorLoop.FEFO).Next(item, site, days).%ToJSON()
+	set site = $get(%request.Data("site",1), "LOC-WARE-001")
+	// item as the floor types it ("candy canes", "part 14", a GTIN) and days as "21", "21d" or "3 weeks"
+	set r = {}.%FromJSON(..ResolveItem(item, $get(%request.Data("days",1))))
+	if r.daysError '= "" { set %response.Status = "400 Bad Request"  write {"error":"bad days", "message":(r.daysError)}.%ToJSON()  quit $$$OK }
+	if r.item = "" { set %response.Status = "404 Not Found"  write {"error":"unknown item", "item":(item), "message":(r.message), "didYouMean":(r.didYouMean)}.%ToJSON()  quit $$$OK }
+	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.ProductInventory WHERE siteLocationId = :site)
+	if 'n { set %response.Status = "404 Not Found"  write {"error":"unknown site", "site":(site), "message":("Floor Loop has no stock at "_site_". It covers LOC-WARE-001, CrunchCo's DC in Harrisburg PA.")}.%ToJSON()  quit $$$OK }
+	set out = ##class(FloorLoop.FEFO).Next(r.item, site, r.days)
+	set:r.how'="id" out.readAs = r.name
+	write out.%ToJSON()
 	quit $$$OK
 }
 
+ClassMethod ResolveItem(item As %String, days As %String) As %String [ Language = python ]
+{
+import json, floorloop.resolve as R
+out = R.item(item)
+n, err = R.days(days)
+out["days"] = "" if n is None else n
+out["daysError"] = err or ""
+return json.dumps(out)
+}
+
 /// GET /lot/:code : what a scanned lot label answers
+/// GET /lot?code=...&gtin=... : the same, for input with slashes in it (a pasted GS1 link)
+ClassMethod LotQ() As %Status
+{
+	quit ..Lot($get(%request.Data("code",1)))
+}
+
 ClassMethod Lot(code As %String) As %Status
 {
 	set t0 = $zhorolog
-	set v = ##class(FloorLoop.FEFO).Verdict(code)
+	if $zstrip(code,"<>W") = "" { set %response.Status = "400 Bad Request"  write {"found":false, "code":"", "message":"Type the lot code: the 8 characters after LOT on the label, e.g. 1c9129bd."}.%ToJSON()  quit $$$OK }
+	set v = ##class(FloorLoop.FEFO).Verdict(code, $get(%request.Data("gtin",1)))
 	set v.ms = $fnumber(($zhorolog - t0) * 1000, "", 2)
 	do ..LogScan("lot", code, v.verdict, v.ms)
 	if 'v.found set %response.Status = "404 Not Found"
@@ -136,8 +162,18 @@ ClassMethod Dashboard() As %Status
 
 ClassMethod KPI(name As %String) As %Status
 {
-	write ..KpiValue(name, $get(%request.Data("expandDimension",1))).%ToJSON()
+	set r = {}.%FromJSON(..ResolveKPI(name))
+	if r.name = "" { set %response.Status = "404 Not Found"  write {"error":"unknown KPI", "name":(name), "message":(r.message), "known":(r.known)}.%ToJSON()  quit $$$OK }
+	set v = ..KpiValue(r.name, $get(%request.Data("expandDimension",1)))
+	if $isobject(v) && (r.name '= name) do v.%Set("readAs", r.name)
+	write v.%ToJSON()
 	quit $$$OK
+}
+
+ClassMethod ResolveKPI(name As %String) As %String [ Language = python ]
+{
+import json, floorloop.resolve as R
+return json.dumps(R.kpi(name))
 }
 
 ClassMethod KpiValue(name As %String, expand As %String = "") As %DynamicAbstractObject

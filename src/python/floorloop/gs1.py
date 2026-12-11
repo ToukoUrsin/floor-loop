@@ -16,6 +16,10 @@ def gtins():
     return out
 
 def item_for(gtin):
+    gtin = str(gtin or "").strip()
+    if not gtin.isdigit() or len(gtin) > 14:
+        return None
+    gtin = gtin.zfill(14)
     for k, v in gtins().items():
         if v == gtin: return k
     return None

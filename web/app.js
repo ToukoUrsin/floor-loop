@@ -75,20 +75,41 @@ document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click
   filter = b.dataset.f; document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderLines();
 }));
 
-async function checkLot(code) {
-  code = code.trim().toLowerCase().replace(/^.*\/10\//, "").slice(0, 8); if (!code) return;
-  const v = $("#verdict"); v.className = "verdict on"; v.innerHTML = '<div class="skel">Checking\u2026</div>';
+// Snapshot mode only (server asleep): the live server reads the same forms, and more, in floorloop/resolve.py.
+function cleanLot(s) {
+  s = s.trim(); const m = s.match(/\/10\/([^/?#\s]+)/) || s.match(/\(10\)\s*([^\s()]+)/); if (m) s = m[1];
+  return s.toLowerCase().replace(/^(lot|batch)\s*(no\.?|number|#)?\s*[:#.\-]?\s*/, "").replace(/^[#:]+/, "").replace(/[\s\-_.]/g, "").slice(0, 8);
+}
+async function checkLot(raw) {
+  raw = raw.trim(); const v = $("#verdict");
+  if (!raw) { v.className = "verdict on no"; v.innerHTML = "<p>Type the lot code: the 8 characters after LOT on the label, e.g. 1c9129bd.</p>"; return; }
+  v.className = "verdict on"; v.innerHTML = '<div class="skel">Checking\u2026</div>';
   let j;
-  try { j = live ? await get(`${API}/lot/${encodeURIComponent(code)}`) : snap.lots[code] || {found: false}; }
-  catch { v.className = "verdict on no"; v.innerHTML = "<p>The server didn't answer. Try again in a few seconds.</p>"; return; }
-  if (!j.found) { v.className = "verdict on no"; v.innerHTML = `<div class="big">Not found</div><p>No lot ${esc(code)} in stock at this site. Check the 8 characters after LOT on the label.</p>`; return; }
+  try {
+    if (live) {
+      const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
+      try { const r = await fetch(`${API}/lot?code=${encodeURIComponent(raw)}`, {signal: c.signal, cache: "no-store"}); if (r.status >= 500) throw new Error(r.status); j = await r.json(); }
+      finally { clearTimeout(t); }
+    } else {
+      const c = cleanLot(raw);
+      j = snap.lots[c] || {found: false, message: `No lot ${c} in the 09:00 snapshot. Check the 8 characters after LOT on the label.`};
+    }
+  } catch { v.className = "verdict on no"; v.innerHTML = "<p>The server didn't answer. Try again in a few seconds.</p>"; return; }
+  if (!j.found) {
+    const dym = (j.didYouMean || []).filter(x => typeof x === "string");
+    v.className = "verdict on no";
+    v.innerHTML = `<div class="big">Not found</div><p>${esc(j.message || `No lot ${raw} in stock at this site.`)}</p>${dym.length ? `<div class="chips">${dym.map(c => `<button type="button" data-c="${esc(c)}">${esc(c)}</button>`).join("")}</div>` : ""}`;
+    return;
+  }
   const ship = j.verdict === "SHIP";
   v.className = "verdict on " + (ship ? "yes" : "no");
   v.innerHTML = `<div class="big">${ship ? "Ship it" : "Don't ship"}</div>
-    <p><b>${esc(j.itemName)}</b>, lot ${esc(j.lot)}: expires ${esc(fmtD(j.expires))}, ${j.daysLeft <= 0 ? "already expired" : j.daysLeft + " days left"}.</p>
+    ${j.warning ? `<p class="warn"><b>${esc(j.warning)}</b></p>` : ""}
+    <p><b>${esc(j.itemName)}</b>, lot ${esc(j.lot)}${j.readAs && j.readAs !== j.lot ? ` (read from \u201c${esc(raw.slice(0, 60))}\u201d)` : ""}: expires ${esc(fmtD(j.expires))}, ${j.daysLeft <= 0 ? "already expired" : j.daysLeft + " days left"}.</p>
     ${ship ? (j.isFefoPick ? "<p>This is the oldest lot that can still ship.</p>" : `<p>Fine to ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner and should go first.</p>`)
            : (j.takeInstead ? `<p>Take lot <b>${esc(j.takeInstead.lot)}</b> instead (expires ${esc(fmtD(j.takeInstead.expires))}, ${fmtN(j.takeInstead.quantity)} units).</p>` : "<p>No lot of this item can ship.</p>")}`;
 }
+$("#verdict").addEventListener("click", e => { const c = e.target.dataset?.c; if (c) { $("#lot").value = c; checkLot(c); } });
 $("#lotform").addEventListener("submit", e => { e.preventDefault(); checkLot($("#lot").value); });
 $("#chips").innerHTML = ["6af9dd79", "1c9129bd", "b271d9a8"].map(c => `<button type="button" data-c="${c}">${c}</button>`).join("");
 $("#chips").addEventListener("click", e => { const c = e.target.dataset.c; if (c) { $("#lot").value = c; checkLot(c); } });

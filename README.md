@@ -106,12 +106,12 @@ Base path `/api/floorloop`, JSON unless noted.
 
 | Method | Path | Returns |
 |---|---|---|
-| GET | `/fefo/:item?days=21` | Next-expiring shippable lot for an item, and the lots skipped |
-| GET | `/lot/:code` | Ship / don't ship for one lot, and the lot to take instead |
+| GET | `/fefo/:item?days=21` | Next-expiring shippable lot for an item, and the lots skipped. The item can be its id (`PART003`, `part 3`), its name as people say it (`butter cookies`) or its GTIN; `days` takes `21`, `21d` or `3 weeks`. Two matching items get a *did you mean* |
+| GET | `/lot/:code` or `/lot?code=` | Ship / don't ship for one lot, and the lot to take instead. Reads the code as the floor types or scans it: `LOT 6af9dd79`, `#eddf1318`, a pasted GS1 link, `(01)…(10)…` or a raw scanner string. A typo gets a *did you mean*; a GTIN that doesn't match the lot gets a warning |
 | GET | `/lines` | Monday's list |
 | POST | `/lines/:key/done` | Marks a line done and closes its SCO Issues |
 | GET | `/dashboard` | All eight KPI values |
-| GET | `/kpi/:name` | One KPI |
+| GET | `/kpi/:name` | One KPI, by its name or in words (`trucks to hold`) |
 | GET | `/sheet.pdf` | The floor sheet (PDF) |
 | GET | `/labels.pdf` | Lot labels with GS1 Digital Link QR codes (PDF) |
 | GET | `/qr?d=TEXT` | QR code (SVG) |
