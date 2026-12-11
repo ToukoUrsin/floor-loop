@@ -4,7 +4,7 @@
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
-**Video (1:29):** https://youtu.be/D52Z2OLVTuc
+**Video (1:29):** https://youtu.be/72NsjwT9DeE
 
 ![Floor Loop on a phone and on a desktop](docs/floor-loop.png)
 
@@ -162,7 +162,7 @@ Base path `/api/floorloop`, JSON unless noted.
 | Docker | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) | + |
 | IPM package | [module.xml](module.xml); check with `do ##class(FloorLoop.Setup).Verify()` | + |
 | Online Demo | https://hk-holiday-rush-supply-ch.fly.dev | + |
-| Video on YouTube | https://youtu.be/D52Z2OLVTuc: the problem, the list, Done closing an SCO Issue, the lot check and the phone page, with voice-over | + |
+| Video on YouTube | https://youtu.be/72NsjwT9DeE: the problem, the list, Done closing an SCO Issue, the lot check and the phone page, with voice-over | + |
 | Implement a Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/dashboard.pdf` prints the pivot widgets of any IRIS BI dashboard ([above](#community-idea-pdf-reports-for-iris-bi)) | + |
 
 ## Project layout
