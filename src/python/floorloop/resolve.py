@@ -94,10 +94,48 @@ def lot(raw):
         out["isItem"] = it["item"]
         out["message"] = "%s is an item, not a lot. Lot codes are the 8 characters after LOT on the label." % it["name"]
         return out
+    who = party(raw)
+    if who:
+        out.update(who)
+        return out
+    if re.search(r"[g-z]", code) and not re.search(r"\d", code):
+        out["message"] = ("No item or lot called %s at the Harrisburg DC. Type the lot code (the 8 characters after LOT on the label) "
+                          "or an item name, e.g. candy canes." % (raw or "").strip()[:40])
+        return out
     if not re.fullmatch(r"[0-9a-f]{8}", code):
         out["message"] = "%s is not a lot code. CrunchCo lot codes are 8 characters, 0-9 and a-f, printed after LOT on the label." % code[:40]
     else:
         out["message"] = "No lot %s in stock at the Harrisburg DC." % code + (" Did you mean %s?" % " or ".join(out["didYouMean"]) if out["didYouMean"] else " Check the label, or the lot may already be used up.")
+    return out
+
+
+def _norm(s):
+    return re.sub(r"[^a-z0-9]", "", (s or "").lower().replace("&", "and"))
+
+
+def party(raw):
+    """A supplier or store name typed into the lot box: say what it is and which line on the list is about it."""
+    q = _norm(raw)
+    if len(q) < 4:
+        return None
+    rows = [("supplier", r["uid"], r["name"]) for r in db.q("SELECT uid, name FROM SC_Data.Supplier")]
+    rows += [("store", r["uid"], r["name"]) for r in db.q("SELECT uid, name FROM SC_Data.Customer")]
+    hit = next((r for r in rows if _norm(r[2]) == q), None) or next((r for r in rows if q in _norm(r[2]) and len(q) >= 6), None)
+    if not hit:
+        return None
+    kind, uid, name = hit
+    out = {"party": kind, "partyId": uid, "partyName": name}
+    try:
+        from . import lines as L
+        key = ("C-" if kind == "supplier" else "S-") + uid
+        ln = next((l for l in L.build("") if l["key"] == key), None)
+    except Exception:
+        ln = None
+    if ln:
+        out["line"] = ln["key"]
+        out["message"] = "%s is a %s, not a lot. Line %s on today's list is about them: %s." % (name, kind, ln["n"], ln["title"])
+    else:
+        out["message"] = "%s is a %s, not a lot. Nothing on today's list is about them." % (name, kind)
     return out
 
 

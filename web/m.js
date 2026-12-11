@@ -4,7 +4,7 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&
 const fmtD = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00Z"); return isNaN(d) ? String(s ?? "") : d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", year: d.getUTCFullYear() !== 2026 ? "numeric" : undefined, timeZone: "UTC"}); };
 const fmtN = n => Number(n).toLocaleString("en-US");
 const KIND = {supplier: "Call supplier", store: "Call store", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
-async function get(p) { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000); try { const r = await fetch(p, {signal: c.signal, cache: "no-store"}); if (r.status >= 500) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
+async function get(p) { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000); try { const r = await fetch(p, {signal: c.signal, cache: "no-store"}); if (r.status === 502 || r.status === 503 || r.status === 504) throw new Error(r.status); if (r.status >= 500) { let j = {}; try { j = await r.json(); } catch {} return {error: "server", message: "The server hit an error (" + (j.message || j.error || "HTTP " + r.status) + "). Reload to try again; if it keeps happening, use the list on the main page."}; } return await r.json(); } finally { clearTimeout(t); } }
 async function retry(fn) {
   for (let i = 0; i < 20; i++) {
     try { return await fn(); } catch { main.innerHTML = '<h1>Waking up the server\u2026</h1><p class="d">After a quiet spell this takes up to a minute. The page carries on by itself.</p>'; await new Promise(r => setTimeout(r, 3000)); }
@@ -13,7 +13,7 @@ async function retry(fn) {
 }
 async function line(key) {
   const l = await get(API + "/lines/" + encodeURIComponent(key));
-  if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
+  if (l.error) { main.innerHTML = `<h1>${l.error === "server" ? "Server error" : "No such line"}</h1><p class="d">${esc(l.message)}</p>`; return; }
   if (l.done) { main.innerHTML = `<div class="kind">Done \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}</p>`; return; }
   if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
   main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}<p class="d">${esc(l.detail)}</p>

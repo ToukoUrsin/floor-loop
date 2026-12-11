@@ -98,14 +98,14 @@ ClassMethod Line(key As %String) As %Status
 {
 	do ..Reopen()
 	set all = {}.%FromJSON(..LinesJSON(..Host())), it = all.lines.%GetIterator(), found = ""
-	while it.%GetNext(.i, .l) { if l.key = key { set found = l  quit } }
+	while it.%GetNext(.i, .l) { if $zconvert(l.key,"U") = $zconvert(key,"U") { set found = l, key = l.key  quit } }
 	if $isobject(found) {
 		set:found.done found.message = "Done: someone marked it done and its SCO Issue is closed. Nothing more to do here."
 		write found.%ToJSON()  quit $$$OK
 	}
 	if ..WasDone(key) { write {"key":(key), "done":true, "message":"Someone marked it done and its SCO Issue is closed. Nothing more to do here."}.%ToJSON()  quit $$$OK }
 	set %response.Status = "404 Not Found"
-	write {"key":(key), "error":"no line", "message":("No line "_key_" on Monday's list. Check the QR code, or open the list on the main page.")}.%ToJSON()
+	write {"key":(key), "error":"no line", "message":("No line "_key_" on the list. Check the QR code, or open the list on the main page.")}.%ToJSON()
 	quit $$$OK
 }
 
@@ -113,6 +113,14 @@ ClassMethod WasDone(key As %String) As %Boolean
 {
 	&sql(SELECT COUNT(*) INTO :n FROM FloorLoop_Data.Scan WHERE kind = 'line' AND code = :key AND result %STARTSWITH 'closed')
 	quit +$get(n)
+}
+
+/// The list's own spelling of a line key typed in any case (keys like T-83cec37e mix cases).
+ClassMethod Canon(key As %String) As %String [ Language = python ]
+{
+import floorloop.lines as L
+k = (key or "").strip()
+return next((l["key"] for l in L.build("") if l["key"].upper() == k.upper()), k)
 }
 
 ClassMethod Lines() As %Status
@@ -136,12 +144,14 @@ ClassMethod Done(key As %String) As %Status
 	try { set:$isobject(%request.Content)&&(%request.Content.Size>0) body = {}.%FromJSON(%request.Content) } catch {}
 	set:'$isobject(body) body = {}
 	set by = $extract($select(body.by'="":body.by, 1:"floor"), 1, 60)
-	set note = $extract($zstrip(body.note, "<>W"), 1, 200)
+	set note = $zstrip(body.note, "<>W")
+	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
+	set key = ..Canon(key)
 	set res = {}.%FromJSON(..DoneJSON(key, by))
 	if res.already { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
 	if res.error'="" {
 		if ..WasDone(key) { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
-		set %response.Status = "404 Not Found"  write {"error":(res.error), "message":("No line "_key_" on Monday's list. Check the QR code.")}.%ToJSON()  quit $$$OK
+		set %response.Status = "404 Not Found"  write {"error":(res.error), "message":("No line "_key_" on the list. Check the QR code.")}.%ToJSON()  quit $$$OK
 	}
 	set closed = 0, it = res.issues.%GetIterator()
 	while it.%GetNext(.k, .uid) {
@@ -152,7 +162,7 @@ ClassMethod Done(key As %String) As %Status
 		continue:'$isobject(issue)
 		continue:issue.status="closed"
 		set sc = ##class(SC.Core.API.KPI.IssueApiImpl).closeIssueWithComment(issue, $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_by_")", 1, 500))
-		set:$$$ISOK(sc) closed = closed + 1
+		if $$$ISOK(sc) { set closed = closed + 1, issue.closeTime = $zdatetime($ztimestamp, 3, 1, 3), issue.resolutionUser = $extract("Floor Loop ("_by_")", 1, 50)  do issue.%Save() }
 	}
 	do ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
 	set res.closed = closed, res.ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
@@ -373,7 +383,11 @@ return json.dumps(out, default=str)
 /// GET /issues?line=KEY : SCO's own records of the Issues behind a line (or every Floor Loop Issue), read-only
 ClassMethod Issues() As %Status
 {
-	write ..IssuesJSON($get(%request.Data("line",1)), "")
+	set line = $get(%request.Data("line",1))
+	set:line'="" line = ..Canon(line)
+	set out = ..IssuesJSON(line, "")
+	set:(line'="")&&({}.%FromJSON(out).error'="") %response.Status = "404 Not Found"
+	write out
 	quit $$$OK
 }
 
@@ -395,7 +409,7 @@ if uid:
 elif line:
     l = next((x for x in L.build("") if x["key"] == line), None)
     if not l:
-        return json.dumps({"line": line, "issues": [], "message": "No line %s on the list." % line})
+        return json.dumps({"line": line, "error": "no line", "issues": [], "message": "No line %s on the list." % line})
     rows = [r for u in l["issues"] for r in db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE uid = ?", u)]
 else:
     rows = db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE triggerObjectId %STARTSWITH 'FloorLoop' ORDER BY recordCreatedTime DESC")
