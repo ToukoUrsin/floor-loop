@@ -183,7 +183,7 @@ now = dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
 if line["kind"] == "truck":
     for o in line["objects"]:
         db.run("UPDATE FloorLoop_Data.Truck SET action = 'kept wrapped', actionAt = ?, actionBy = ? WHERE shipment = ?", now, by, o)
-    note, cube = "load kept wrapped on arrival", "FloorLoopTruck"
+    note, cube = "will keep the load wrapped on arrival", "FloorLoopTruck"
 elif line["kind"] == "supplier":
     for o in line["objects"]:
         db.run("UPDATE FloorLoop_Data.SupplierCall SET action = 'called', actionAt = ?, actionBy = ? WHERE supplierId = ?", now, by, o)

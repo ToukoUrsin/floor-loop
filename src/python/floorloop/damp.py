@@ -61,9 +61,9 @@ def assess():
            w["hours"], RH_HIGH, round(w["maxRH"]), w["maxDew"], config.INDOOR_C, w["indoorRH"], len(tr), "" if len(tr) == 1 else "s",
            "s" if len(tr) == 1 else "", money.usd(cargo), len(hold)))
     if harmless:
-        h = harmless[0]
-        det += " The plain 85%% rule also fires %s (%d h), but that air is cold and dry indoors (%d%% at %d°C): nothing to do." % (
-            _day(h["from"]), h["hours"], h["indoorRH"], config.INDOOR_C)
+        det += " The plain 85%% rule also fires %s, but that air is cold and dry indoors (%s at %d°C): nothing to do." % (
+            " and ".join("%s (%d h)" % (_day(h["from"]), h["hours"]) for h in harmless),
+            " and ".join("%d%%" % h["indoorRH"] for h in harmless), config.INDOOR_C)
     return {"site": site, "damp": True, "from": str(w["from"]), "to": str(w["to"]), "hours": w["hours"], "maxRH": w["maxRH"],
             "maxDew": w["maxDew"], "indoorRH": w["indoorRH"], "trucks": len(tr), "hold": len(hold), "atStake": round(cargo, 2),
             "title": title, "detail": det, "spells": len(sp), "harmless": len(harmless)}

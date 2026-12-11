@@ -20,12 +20,12 @@ async function line(key) {
     <label class="sr" for="note">Note for SCO</label><input id="note" class="note" maxlength="200" placeholder="Note for SCO (optional)">
     <button class="btn big" id="done">Mark done</button><div class="after" id="after"></div>`;
   document.getElementById("done").onclick = async e => {
-    const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026";
+    const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026"; const typed = document.getElementById("note").value.trim();
     try {
-      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone", note: document.getElementById("note").value})});
+      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone", note: typed})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
-      b.textContent = "Done \u2713"; document.getElementById("after").textContent = `Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} in ${Math.round(j.ms)} ms with the note: ${j.note}.`; document.getElementById("note").disabled = true;
+      b.textContent = "Done \u2713"; document.getElementById("after").textContent = `Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} in ${Math.round(j.ms)} ms with the note: ${j.note}${typed ? ". " + typed : ""}.`; document.getElementById("note").disabled = true;
     } catch (err) { b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
   };
 }

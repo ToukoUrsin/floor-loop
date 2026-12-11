@@ -70,7 +70,7 @@ def lot(raw):
             return out
         if len(code) > 36:
             out["read"] = code[:40]
-            out["message"] = "That is %d characters; a lot code is 8 (0-9, a-f), printed after LOT on the label, e.g. 1c9129bd." % len(code)
+            out["message"] = "That is %d characters; a lot code is 8 (0-9, a-f), printed after LOT on the label, e.g. 1c9129bd." % len((raw or "").strip())
             return out
     typo = code.translate(str.maketrans({"o": "0", "i": "1", "l": "1", "s": "5", "g": "9", "z": "2"}))
     if typo != code and typo in by_lot:
