@@ -22,6 +22,8 @@ ClassMethod Data(name As %String) As %DynamicObject
 	for i=1:1:d.widgets.Count() { set w = d.widgets.GetAt(i)  set order($fn(+w.homeRowL,"",0)+1000, +w.homeColL+1000, i) = w }
 	set r = "" for { set r = $o(order(r)) quit:r=""  set c = "" for { set c = $o(order(r,c)) quit:c=""  set i = "" for { set i = $o(order(r,c,i),1,w) quit:i=""
 		set wo = {"title":(w.title), "type":(w.type), "subtype":(w.subtype), "dataSource":(w.dataSource)}
+		// a chart's own series colours, so the print matches the dashboard
+		set ok = ""  for { set ov = w.overrides.GetNext(.ok)  quit:ok=""  set:ov["seriesColorsOverride:'" wo.colors = $piece($piece(ov, "seriesColorsOverride:'", 2), "'", 1) }
 		do out.widgets.%Push(wo)
 		if $zcvt($p(w.dataSource,".",*),"L")="kpi" { do ..RunKPI($p(w.dataSource,".",1,*-1), wo)  continue }
 		if $zcvt($p(w.dataSource,".",*),"L")'="pivot" { set wo.skipped = "pivot tables, charts and KPI widgets print; this one shows "_w.dataSource  continue }

@@ -145,14 +145,24 @@ def dashboard(d):
             pdf.set_font("Helvetica", "I", 8.5); pdf.set_text_color(*MUTED)
             pdf.multi_cell(0, 4.5, _txt(w["note"]), new_x="LMARGIN", new_y="NEXT")
         if "chart" in (w.get("subtype") or "").lower() and rows and cols:
-            _bars(pdf, rows, cols)
+            _bars(pdf, rows, cols, _colors(w.get("colors")))
         _table(pdf, rows, cols)
         pdf.set_font("Helvetica", "", 6.5); pdf.set_text_color(*MUTED)
         pdf.multi_cell(0, 3.2, _txt("%s  |  %s" % (w.get("dataSource"), w.get("mdx", "") if str(w.get("mdx", "")).startswith("KPI ") else "MDX: " + w.get("mdx", ""))), align="L", new_x="LMARGIN", new_y="NEXT")
         pdf.ln(4)
     out = os.path.join(tempfile.gettempdir(), "floorloop-dashboard.pdf"); pdf.output(out); return out
 
-def _bars(pdf, rows, cols):
+def _colors(s):
+    """'#c8322a,#c9c4b6' (the chart's seriesColorsOverride) -> [(200, 50, 42), ...]; falls back to the print palette."""
+    out = []
+    for h in (s or "").split(","):
+        h = h.strip().lstrip("#")
+        if len(h) == 6:
+            try: out.append(tuple(int(h[i:i + 2], 16) for i in (0, 2, 4)))
+            except ValueError: pass
+    return out or SERIES
+
+def _bars(pdf, rows, cols, series=SERIES):
     lw, x0, width, h = 58, 14 + 58, 210 - 28 - 58 - 22, 4.2
     tot = [sum(float(c or 0) for c in r["cells"]) for r in rows]; mx = max(tot + [1e-9])
     pdf.set_font("Helvetica", "", 7.5)
@@ -163,13 +173,13 @@ def _bars(pdf, rows, cols):
         for i, c in enumerate(r["cells"]):
             wv = width * float(c or 0) / mx
             if wv > 0:
-                pdf.set_fill_color(*SERIES[i % len(SERIES)]); pdf.rect(x, y + 0.5, max(wv - 0.4, 0.2), h - 1, style="F"); x += wv
+                pdf.set_fill_color(*series[i % len(series)]); pdf.rect(x, y + 0.5, max(wv - 0.4, 0.2), h - 1, style="F"); x += wv
         pdf.set_text_color(*MUTED); pdf.set_xy(x + 1.5, y); pdf.cell(20, h, _num(t))
         pdf.set_y(y + h + 0.6)
     if len(cols) > 1:
         x = x0; y = pdf.get_y() + 0.5
         for i, c in enumerate(cols):
-            pdf.set_fill_color(*SERIES[i % len(SERIES)]); pdf.rect(x, y + 1, 3, 3, style="F")
+            pdf.set_fill_color(*series[i % len(series)]); pdf.rect(x, y + 1, 3, 3, style="F")
             pdf.set_xy(x + 4, y); pdf.set_text_color(*INK); pdf.cell(pdf.get_string_width(_txt(c)) + 2, 5, _txt(c)); x = pdf.get_x() + 4
         pdf.set_y(y + 6)
     pdf.ln(1)

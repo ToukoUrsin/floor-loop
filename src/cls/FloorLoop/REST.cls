@@ -508,8 +508,14 @@ return json.dumps(out, default=str)
 ClassMethod Issues() As %Status
 {
 	set line = $get(%request.Data("line",1))
-	set:line'="" line = ..Canon(line)
-	set out = ..IssuesJSON(line, "")
+	set line = $zstrip(line, "<>W")
+	// a line's Issues come from the cached list (the same one the page shows), so this answers without rebuilding it
+	set uids = ""
+	if line'="" {
+		set all = {}.%FromJSON(..LinesCached(..Host())), it = all.lines.%GetIterator()
+		while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(line, "U") { set uids = l.issues.%ToJSON(), line = l.key  quit } }
+	}
+	set out = ..IssuesJSON(line, "", uids)
 	set:(line'="")&&({}.%FromJSON(out).error'="") %response.Status = "404 Not Found"
 	write out
 	quit $$$OK
@@ -524,13 +530,16 @@ ClassMethod Issue(uid As %String) As %Status
 	quit $$$OK
 }
 
-ClassMethod IssuesJSON(line As %String, uid As %String) As %String [ Language = python ]
+ClassMethod IssuesJSON(line As %String, uid As %String, uids As %String = "") As %String [ Language = python ]
 {
-import json, floorloop.db as db, floorloop.lines as L
+import json, floorloop.db as db
 cols = "uid, status, severity, urgency, triggerType, triggerObjectId, impactedObjectType, impactedObjectId, description, recordCreatedTime, lastUpdatedTime, closeTime, resolutionType, resolutionUser, resolutionNote"
 if uid:
     rows = db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE uid = ?", uid)
+elif uids:
+    rows = [r for u in json.loads(uids) for r in db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE uid = ?", u)]
 elif line:
+    import floorloop.lines as L
     l = next((x for x in L.build("") if x["key"] == line), None)
     if not l:
         return json.dumps({"line": line, "error": "no line", "issues": [], "message": "No line %s on the list." % line})
