@@ -172,7 +172,7 @@ ol.lines li.tail .more{border-top:0}
 
 /* the two places a plain rule gets it wrong: dew point vs a humidity alarm, simulated odds vs days of slack */
 .edge{display:grid;gap:12px;margin:6px 0 4px}
-@media (min-width:900px){.wrap > .edge{grid-column:1/-1;grid-template-columns:1fr 1fr;gap:16px}}
+@media (min-width:900px){.wrap > .edge{grid-column:1/-1;grid-template-columns:minmax(0,1fr) 400px;column-gap:48px;row-gap:16px}}
 .ecard{background:var(--card);border-radius:var(--r);padding:16px 16px 14px;box-shadow:0 1px 2px rgba(23,22,15,.05),0 6px 20px -12px rgba(23,22,15,.18)}
 .ecard h3{font-size:15px;font-weight:650;letter-spacing:-.004em;margin:0 0 4px;text-wrap:balance}
 .ecard h3 b{color:var(--hold)}
