@@ -104,7 +104,7 @@ def record(issue_id):
     action scenarios), for the Issue record page. None if SCO never analysed it (the line's other Issues share its lead's)."""
     import floorloop.db as db
     r = db.q("SELECT TOP 1 ID, runSequence, processName, status, statusMessage, urgency, severity, rootCauseAnalysis, impactAnalysis, "
-             "recommendation, actionTaken, resolution, workflowId FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ? AND processName = ? "
+             "recommendation, actionTaken, resolution, workflowId, tSessionId FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = ? AND processName = ? "
              "ORDER BY ID DESC", issue_id, "FloorLoop Line Analysis")
     if not r:
         return None
@@ -117,6 +117,10 @@ def record(issue_id):
             a["scenarios"].append({"optionNumber": s.optionNumber, "optionName": s.optionName, "description": s.description,
                                    "recommended": bool(s.recommended), "costImpact": s.costImpact if s.costImpact not in ("", None) else None,
                                    "timeImpact": s.timeImpact if s.timeImpact not in ("", None) else None, "feasibility": s.feasibility})
+    sid = a.pop("tSessionId", None)
+    if sid:
+        a["session"] = sid
+        a["visualTrace"] = "/csp/sc/EnsPortal.VisualTrace.zen?$NAMESPACE=SC&SESSIONID=%s" % sid
     a["source"] = "SC_Core_Data_Internal.IssueAnalysis (SCO issue analysis, business process FloorLoop.Interop.LineAnalysis)"
     a.pop("ID", None)
     return a
