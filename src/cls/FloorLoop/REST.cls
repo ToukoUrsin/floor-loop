@@ -97,7 +97,7 @@ ClassMethod Lot(code As %String) As %Status
 ClassMethod Line(key As %String) As %Status
 {
 	do ..Reopen()
-	set all = {}.%FromJSON(..LinesJSON(..Host())), it = all.lines.%GetIterator(), found = ""
+	set all = {}.%FromJSON(..LinesCached(..Host())), it = all.lines.%GetIterator(), found = ""
 	while it.%GetNext(.i, .l) { if $zconvert(l.key,"U") = $zconvert(key,"U") { set found = l, key = l.key  quit } }
 	if $isobject(found) {
 		set:found.done found.message = "Done: someone marked it done and its SCO Issue is closed. Nothing more to do here."
@@ -126,7 +126,27 @@ return next((l["key"] for l in L.build("") if l["key"].upper() == k.upper()), k)
 ClassMethod Lines() As %Status
 {
 	do ..Reopen()
-	write ..LinesJSON(..Host())
+	write ..LinesCached(..Host())
+	quit $$$OK
+}
+
+/// The list only changes when an Issue does or the hourly run reruns: keep the last answer per host until then.
+ClassMethod LinesCached(host As %String) As %String
+{
+	set fp = ..Fingerprint()_"|"_$get(^FloorLoop("reopenMinutes"), $system.Util.GetEnviron("FLOORLOOP_REOPEN_MINUTES")), c = $get(^FloorLoop("linesCache", host))
+	if ($listget(c, 1) = fp) && ($listget(c, 2) '= "") quit $listget(c, 2)
+	set json = ..LinesJSON(host), ^FloorLoop("linesCache", host) = $listbuild(fp, json)
+	quit json
+}
+
+/// Fill the caches once (the demo image does this at build time, so a machine waking from idle answers at once).
+ClassMethod Prewarm(host As %String) As %Status
+{
+	set t0 = $zhorolog
+	do ..LinesCached(host)
+	do ..DashboardJSON()
+	for kind = "sheet", "labels" { do ..CachedPDF(kind, host) }
+	write "prewarm ", host, " ", $justify($zhorolog - t0, 0, 1), " s", !
 	quit $$$OK
 }
 
@@ -140,11 +160,15 @@ return json.dumps({"lines": L.build(host), "asOf": L.asof().strftime("%Y-%m-%d")
 ClassMethod Done(key As %String) As %Status
 {
 	set t0 = $zhorolog
-	set body = {}
-	try { set:$isobject(%request.Content)&&(%request.Content.Size>0) body = {}.%FromJSON(%request.Content) } catch {}
-	set:'$isobject(body) body = {}
-	set by = $extract($select(body.by'="":body.by, 1:"floor"), 1, 60)
-	set note = $zstrip(body.note, "<>W")
+	set body = {}, raw = ""
+	try { set:$isobject(%request.Content) raw = %request.Content.Read(32000) } catch {}
+	if $zstrip(raw, "<>W") '= "" {
+		try { set body = {}.%FromJSON(raw) } catch { set body = "" }
+		if '$isobject(body) || 'body.%IsA("%DynamicObject") { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"bad body", "message":"Send JSON like {\"note\": \"...\"} or no body at all. Nothing was closed."}.%ToJSON()  quit $$$OK }
+	}
+	// who closed it: one of the app's own channels, never free text from the internet
+	set by = $zconvert(body.by, "L")  set:'$listfind($listbuild("web", "phone", "qr", "sheet"), by) by = "floor"
+	set note = $translate($zstrip(body.note, "<>W"), "<>", "")
 	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
 	set key = ..Canon(key)
 	set res = {}.%FromJSON(..DoneJSON(key, by))
@@ -204,9 +228,26 @@ else:
 return json.dumps({"key": key, "kind": line["kind"], "title": line["title"], "issues": line["issues"], "note": note, "cube": cube})
 }
 
+/// Changes whenever a Floor Loop Issue opens or closes, or the hourly run reruns: what the cached answers are keyed on.
+ClassMethod Fingerprint() As %String
+{
+	set c = 0, m = ""
+	&sql(SELECT COUNT(*), MAX(lastUpdatedTime) INTO :c, :m FROM SC_Data.Issue WHERE triggerObjectId %STARTSWITH 'FloorLoop')
+	quit c_"|"_m_"|"_$get(^FloorLoop("lastRun"))_"|"_##class(FloorLoop.Util).AsOf()_"|"_$get(^FloorLoop("weatherSource"))
+}
+
 /// GET /dashboard : the SCO Business KPI values the web app shows (read through SCO's own KPI API class)
 ClassMethod Dashboard() As %Status
 {
+	write ..DashboardJSON()
+	quit $$$OK
+}
+
+ClassMethod DashboardJSON() As %String
+{
+	// the KPI values only change when an Issue does or the hourly run reruns, so keep the last answer until then
+	set fp = ..Fingerprint()
+	if (fp = $get(^FloorLoop("dashCache", "fp"))) && ($get(^FloorLoop("dashCache", "json")) '= "") quit ^FloorLoop("dashCache", "json")
 	set out = {}
 	for name = "FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopRevenue" {
 		do out.%Set(name, ..KpiValue(name, $case(name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"")))
@@ -215,8 +256,8 @@ ClassMethod Dashboard() As %Status
 	set out.lastRun = $get(^FloorLoop("lastRun"))
 	set out.lastSession = $get(^FloorLoop("lastSession"))
 	set out.weatherSource = $get(^FloorLoop("weatherSource"))
-	write out.%ToJSON()
-	quit $$$OK
+	set json = out.%ToJSON(), ^FloorLoop("dashCache", "json") = json, ^FloorLoop("dashCache", "fp") = fp
+	quit json
 }
 
 ClassMethod KPI(name As %String) As %Status
@@ -279,7 +320,7 @@ ClassMethod Sheet() As %Status
 {
 	set %response.ContentType = "application/pdf", %response.CharSet = "", %response.NoCharSetConvert = 1
 	do %response.SetHeader("Content-Disposition", "inline; filename=floor-sheet.pdf")
-	set file = ..SheetFile(..Host(), "sheet")
+	set file = ..CachedPDF("sheet")
 	set s = ##class(%Stream.FileBinary).%New()  do s.LinkToFile(file)  do s.OutputToDevice()
 	quit $$$OK
 }
@@ -315,9 +356,20 @@ ClassMethod Labels() As %Status
 {
 	set %response.ContentType = "application/pdf", %response.CharSet = "", %response.NoCharSetConvert = 1
 	do %response.SetHeader("Content-Disposition", "inline; filename=lot-labels.pdf")
-	set file = ..SheetFile(..Host(), "labels")
+	set file = ..CachedPDF("labels")
 	set s = ##class(%Stream.FileBinary).%New()  do s.LinkToFile(file)  do s.OutputToDevice()
 	quit $$$OK
+}
+
+/// The PDF made last time, while nothing on the list changed (making one takes seconds on a small server).
+ClassMethod CachedPDF(kind As %String, host As %String = "") As %String
+{
+	set:host="" host = ..Host()
+	set fp = ..Fingerprint()_"|"_host, c = $get(^FloorLoop("pdfCache", kind, host))
+	if ($listget(c, 1) = fp) && ##class(%File).Exists($listget(c, 2)) quit $listget(c, 2)
+	set file = ..SheetFile(host, kind)
+	set ^FloorLoop("pdfCache", kind, host) = $listbuild(fp, file)
+	quit file
 }
 
 ClassMethod SheetFile(host As %String, kind As %String) As %String [ Language = python ]

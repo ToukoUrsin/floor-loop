@@ -1,6 +1,15 @@
 """The floor sheet (the open lines, a QR per line) and lot labels, made inside IRIS (fpdf2 + segno, pure Python).
 The header tiles are SCO Business KPI values computed from IRIS BI cubes; the body is the list the KPIs raised."""
-import io, json, os, tempfile, datetime as dt, iris
+import io, json, os, hashlib, tempfile, datetime as dt, iris
+
+
+def _out(name, host=""):
+    # one file per kind and host (the QR codes carry the host), kept next to the app when it can be
+    d = "/home/irisowner/floorloop/cache"
+    if not os.access(d, os.W_OK):
+        d = tempfile.gettempdir()
+    tag = hashlib.sha1(host.encode()).hexdigest()[:8] if host else ""
+    return os.path.join(d, "floorloop-%s%s.pdf" % (name, "-" + tag if tag else ""))
 import segno
 from fpdf import FPDF
 from . import config, db, lines as L, gs1
@@ -61,12 +70,15 @@ def sheet(host):
         pdf.set_text_color(*INK); pdf.cell(35, 4, _txt(l.get("atStakeText") or ""), align="R", new_x="LMARGIN", new_y="NEXT")
         pdf.set_x(34); pdf.set_font("Helvetica", "B", 10.5); pdf.set_text_color(*INK)
         pdf.multi_cell(150, 5, _txt(l["title"]), new_x="LMARGIN", new_y="NEXT")
-        pdf.set_x(34); pdf.set_font("Helvetica", "", 8); pdf.set_text_color(*MUTED)
+        if l.get("do"):
+            pdf.set_x(34); pdf.set_font("Helvetica", "", 9); pdf.set_text_color(*INK)
+            pdf.multi_cell(150, 4.3, _txt(l["do"]), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.set_x(34); pdf.set_font("Helvetica", "", 7.5); pdf.set_text_color(*MUTED)
         d = _txt(l["detail"])
-        pdf.multi_cell(150, 3.8, d if len(d) <= 700 else d[:d.rfind(" ", 0, 690)] + " ... (rest on the phone page)", new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(150, 3.5, d if len(d) <= 360 else d[:d.rfind(" ", 0, 350)] + " ... (the rest on the phone page)", align="L", new_x="LMARGIN", new_y="NEXT")
         pdf.rect(196 - 5, top + 1, 5, 5)   # tick box for people without a phone
         pdf.set_y(max(pdf.get_y(), top + 18) + 2); pdf.set_draw_color(*RULE); pdf.line(14, pdf.get_y() - 1, 196, pdf.get_y() - 1)
-    out = os.path.join(tempfile.gettempdir(), "floorloop-sheet.pdf"); pdf.output(out); return out
+    out = _out("sheet", host); pdf.output(out); return out
 
 def labels(host):
     """One label per lot in stock: GS1 Digital Link QR (GTIN + lot), item, lot and expiry. 3 x 8 per A4 page."""
@@ -87,7 +99,7 @@ def labels(host):
         if i % 24 == 0:
             pdf.set_xy(3, 0.4); pdf.set_font("Helvetica", "", 5); pdf.set_text_color(*MUTED)
             pdf.cell(0, 2.2, "Demo labels: the GTINs are illustrative (GS1's demo prefix 952), made up for the contest data's items.")
-    out = os.path.join(tempfile.gettempdir(), "floorloop-labels.pdf"); pdf.output(out); return out
+    out = _out("labels", host); pdf.output(out); return out
 
 
 # ---- DPI-I-282: an IRIS BI dashboard printed to PDF. FloorLoop.BI.Print.Data() runs each pivot widget's MDX and hands

@@ -156,3 +156,14 @@ ol.lines li.done{background:#fbfbfa}
 #wx td,#wx th{text-align:left;padding:2px 4px;border-bottom:1px solid var(--rule)}
 #wx-sub{font-size:13px;color:var(--ink-2);margin:0 0 8px}
 #wx .legend2 i.rl{background:none;border-top:1px dashed var(--ink-2);height:0}
+
+ol.lines li .do{font-size:14.5px;line-height:1.4;color:var(--ink);margin:0 0 2px}
+ol.lines li details.why{margin-top:2px}
+ol.lines li details.why summary{font-size:13px;color:var(--muted);cursor:pointer;padding:3px 0;list-style:none;display:inline-flex;align-items:center;gap:6px;min-height:28px}
+ol.lines li details.why summary::-webkit-details-marker{display:none}
+ol.lines li details.why summary::before{content:"";width:6px;height:6px;border-right:1.5px solid currentColor;border-bottom:1.5px solid currentColor;transform:rotate(-45deg);transition:transform .15s}
+ol.lines li details.why[open] summary::before{transform:rotate(45deg)}
+ol.lines li details.why .d{margin:2px 0 4px}
+ol.lines li.done .do{color:var(--muted)}
+ol.lines li.tail{padding:0}
+ol.lines li.tail .more{border-top:0}

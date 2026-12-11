@@ -5,18 +5,20 @@ const fmtD = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00Z"); r
 const fmtN = n => Number(n).toLocaleString("en-US");
 const KIND = {supplier: "Call supplier", store: "Call store", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
 async function get(p) { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000); try { const r = await fetch(p, {signal: c.signal, cache: "no-store"}); if (r.status === 502 || r.status === 503 || r.status === 504) throw new Error(r.status); if (r.status >= 500) { let j = {}; try { j = await r.json(); } catch {} return {error: "server", message: "The server hit an error (" + (j.message || j.error || "HTTP " + r.status) + "). Reload to try again; if it keeps happening, use the list on the main page."}; } return await r.json(); } finally { clearTimeout(t); } }
-async function retry(fn) {
-  for (let i = 0; i < 20; i++) {
-    try { return await fn(); } catch { main.innerHTML = '<h1>Waking up the server\u2026</h1><p class="d">After a quiet spell this takes up to a minute. The page carries on by itself.</p>'; await new Promise(r => setTimeout(r, 3000)); }
+let gen = 0;   // each route gets a number; a slow answer for an older route never paints over a newer one
+async function retry(fn, g) {
+  for (let i = 0; i < 20 && g === gen; i++) {
+    try { return await fn(); } catch { if (g !== gen) return; main.innerHTML = '<h1>Waking up the server\u2026</h1><p class="d">After a quiet spell this takes up to a minute. The page carries on by itself.</p>'; await new Promise(r => setTimeout(r, 3000)); }
   }
-  main.innerHTML = "<h1>The server didn't answer</h1><p class='d'>Reload the page to try again.</p>";
+  if (g === gen) main.innerHTML = "<h1>The server didn't answer</h1><p class='d'>Reload the page to try again.</p>";
 }
-async function line(key) {
+async function line(key, g) {
   const l = await get(API + "/lines/" + encodeURIComponent(key));
+  if (g !== gen) return;
   if (l.error) { main.innerHTML = `<h1>${l.error === "server" ? "Server error" : "No such line"}</h1><p class="d">${esc(l.message)}</p>`; return; }
   if (l.done) { main.innerHTML = `<div class="kind">Done \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}</p>`; return; }
   if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
-  main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}<p class="d">${esc(l.detail)}</p>
+  main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}${l.do ? `<p class="do">${esc(l.do)}</p><details class="why"><summary>Why, and the numbers</summary><p class="d">${esc(l.detail)}</p></details>` : `<p class="d">${esc(l.detail)}</p>`}
     <label class="sr" for="note">Note for SCO</label><input id="note" class="note" maxlength="200" placeholder="Note for SCO (optional)">
     <button class="btn big" id="done">Mark done</button><div class="after" id="after"></div>`;
   document.getElementById("done").onclick = async e => {
@@ -29,8 +31,9 @@ async function line(key) {
     } catch (err) { b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
   };
 }
-async function lot(code, gtin) {
+async function lot(code, gtin, g) {
   const j = await get(API + "/lot?code=" + encodeURIComponent(code) + (gtin ? "&gtin=" + encodeURIComponent(gtin) : ""));
+  if (g !== gen) return;
   if (!j.found) { main.innerHTML = `<div class="verdict no"><div class="big">Not found</div><p>${esc(j.message || `No lot ${code} in stock here.`)}</p></div>`; return; }
   const ship = j.verdict === "SHIP";
   main.innerHTML = `<div class="verdict ${ship ? "yes" : "no"}"><div class="big">${ship ? "Ship it" : "Don't ship"}</div>
@@ -40,8 +43,9 @@ async function lot(code, gtin) {
 }
 function route() {
   const h = new URLSearchParams(location.hash.slice(1));
-  if (h.get("l")) retry(() => line(h.get("l")));
-  else if (h.get("lot")) retry(() => lot(h.get("lot"), h.get("gtin")));
+  const g = ++gen; window.scrollTo(0, 0);
+  if (h.get("l")) retry(() => line(h.get("l"), g), g);
+  else if (h.get("lot")) retry(() => lot(h.get("lot"), h.get("gtin"), g), g);
   else location.replace("./");
 }
 addEventListener("hashchange", route); route();

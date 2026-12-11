@@ -15,5 +15,10 @@ USER irisowner
 ENV ISC_CPF_MERGE_FILE=/home/irisowner/wg/merge.cpf
 # public demo only: a line marked done reopens after 10 minutes, so the next visitor finds the full list
 ENV FLOORLOOP_REOPEN_MINUTES=10
+# answer the first visitor from cache: build the list, KPI values and PDFs for the demo host once, inside the image
+ARG DEMO_HOST=https://hk-holiday-rush-supply-ch.fly.dev
+RUN iris start IRIS \
+ && printf 'set ^FloorLoop("reopenMinutes")=10\ndo ##class(FloorLoop.REST).Prewarm("%s")\nhalt\n' "$DEMO_HOST" | iris session IRIS -U SC \
+ && iris stop IRIS quietly
 EXPOSE 8080
 ENTRYPOINT ["/tini", "--", "/home/irisowner/wg/start.sh"]

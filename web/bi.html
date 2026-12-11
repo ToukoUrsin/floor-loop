@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Floor Loop: IRIS BI dashboard</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='8' y='8' width='16' height='16' rx='3' fill='%23f2b630'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="app.css?v=8">
+<link rel="stylesheet" href="app.css?v=9">
 <style>
   .bi{max-width:1400px;margin:0 auto;padding:0 var(--pad) 30px}
   .bi h1{max-width:none;font-size:30px;margin:18px 0 6px}
@@ -13,6 +13,9 @@
   .bi .acts{display:flex;gap:10px;flex-wrap:wrap;margin:12px 0 14px}
   .bi iframe{width:100%;height:1000px;border:0;border-radius:var(--r);background:#fff;box-shadow:0 1px 2px rgba(23,22,15,.05),0 6px 20px -12px rgba(23,22,15,.18)}
   .bi code{font-size:13px}
+  .bi .frame{position:relative}
+  .bi .frame .wait{position:absolute;inset:0;z-index:1;display:flex;align-items:flex-start;justify-content:center;padding-top:120px;color:var(--muted);font-size:15px;background:#fff;border-radius:var(--r);pointer-events:none}
+  .bi .frame.ready .wait{display:none}
 </style>
 </head>
 <body>
@@ -27,7 +30,7 @@
     <a class="btn ghost" href="/api/floorloop/dashboard.json?name=FloorLoop/Sam.dashboard" target="_blank" rel="noopener">The widgets as JSON</a>
     <a class="btn ghost" href="./">Back to the list</a>
   </div>
-  <iframe src="/bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=FloorLoop/Sam.dashboard&amp;EMBED=1" title="IRIS BI dashboard FloorLoop/Sam" loading="lazy"></iframe>
+  <div class="frame" id="frame"><div class="wait" role="status">Loading IRIS BI's Dashboard Viewer: it runs all six pivots, about 10 seconds the first time…</div><iframe src="/bi/_DeepSee.UserPortal.DashboardViewer.zen?DASHBOARD=FloorLoop/Sam.dashboard&amp;EMBED=1" title="IRIS BI dashboard FloorLoop/Sam" onload="document.getElementById('frame').classList.add('ready')"></iframe></div>
 </div>
 </body>
 </html>

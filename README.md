@@ -1,8 +1,8 @@
 # Floor Loop
 
-**TL;DR** Floor Loop turns InterSystems Supply Chain Orchestrator into the list a warehouse floor works from, covering all three of Sam's problems: the 4 suppliers to call because a late truck carries stock the DC is short of, the 9 stores to warn, the 62 lots that must not ship, the damp air due at the dock on Monday and the 7 inbound trucks to keep wrapped. Five SCO Business KPIs raise one SCO Issue per job, ranked by the money at stake. Tapping Done, or scanning the line's QR code, closes the Issue in SCO with your note, and the KPI count drops. The same cubes feed an IRIS BI dashboard, and any IRIS BI dashboard prints as a PDF (Community Idea DPI-I-282).
+**TL;DR** Floor Loop turns InterSystems Supply Chain Orchestrator into the list a warehouse floor works from, covering all three of Sam's problems: the 4 suppliers to call because a late truck carries stock the DC is short of, the 9 stores to warn, the 62 lots that must not ship, the damp air due at the dock on Monday and the 7 inbound trucks to keep wrapped. Five SCO Business KPIs raise one SCO Issue per job, ranked by the money at stake. Tapping Done, or scanning the line's QR code, closes the Issue in SCO with your note, and the KPI count drops. The same cubes feed an IRIS BI dashboard, and the pivot tables and charts of any saved IRIS BI dashboard print as one PDF (Community Idea DPI-I-282).
 
-**Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (shows the 09:00 snapshot at once; the IRIS server behind it wakes up within a minute after a quiet spell)
+**Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
 ![Floor Loop on a phone and on a desktop](docs/floor-loop.png)
 
@@ -139,7 +139,7 @@ Base path `/api/floorloop`, JSON unless noted.
 | GET | `/weather` | The DC's hourly weather for the next 5 days, the same air indoors, and the damp spell |
 | GET | `/dashboard` | All ten KPI values |
 | GET | `/kpi/:name` | One KPI, by its name or in words (`suppliers to call`) |
-| GET | `/dashboard.pdf?name=`, `/dashboard.json?name=` | Any IRIS BI dashboard printed as a PDF (default `FloorLoop/Sam.dashboard`) |
+| GET | `/dashboard.pdf?name=`, `/dashboard.json?name=` | The pivot widgets of any IRIS BI dashboard printed as a PDF (default `FloorLoop/Sam.dashboard`) |
 | GET | `/sheet.pdf` | The floor sheet: the open lines with a QR code each (PDF) |
 | GET | `/labels.pdf` | Lot labels with GS1 Digital Link QR codes (PDF) |
 | GET | `/qr?d=TEXT` | QR code (SVG) |
@@ -158,7 +158,7 @@ Base path `/api/floorloop`, JSON unless noted.
 | Docker | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) | + |
 | IPM package | [module.xml](module.xml); check with `do ##class(FloorLoop.Setup).Verify()` | + |
 | Online Demo | https://hk-holiday-rush-supply-ch.fly.dev | + |
-| Implement a Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/dashboard.pdf` prints any IRIS BI dashboard ([above](#community-idea-pdf-reports-for-iris-bi)) | + |
+| Implement a Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/dashboard.pdf` prints the pivot widgets of any IRIS BI dashboard ([above](#community-idea-pdf-reports-for-iris-bi)) | + |
 
 ## Project layout
 

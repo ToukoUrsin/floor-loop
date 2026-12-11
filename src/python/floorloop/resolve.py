@@ -94,6 +94,14 @@ def lot(raw):
         out["isItem"] = it["item"]
         out["message"] = "%s is an item, not a lot. Lot codes are the 8 characters after LOT on the label." % it["name"]
         return out
+    if it and it.get("didYouMean"):
+        names = [d["name"] if isinstance(d, dict) else str(d) for d in it["didYouMean"]][:6]
+        out["didYouMean"] = names
+        out["message"] = "%s matches %s items: %s. Tap one to get the lot to ship next." % ((raw or "").strip()[:40], len(names), ", ".join(names))
+        return out
+    if it and (it.get("message") or "").startswith("No item"):
+        out["message"] = it["message"]
+        return out
     who = party(raw)
     if who:
         out.update(who)
