@@ -1,9 +1,13 @@
-"""Sam's Monday list: one line per thing a person on the floor must do, built from the open SCO Issues that the
-Floor Loop Business KPIs raised. Trucks first (time critical), then lots to pull (floor work), then store calls."""
+"""Sam's list: one line per thing a person must do, built from the SCO Issues that the Floor Loop Business KPIs raised.
+Today (Friday 11 Dec, the data's as-of day): suppliers to call, stores to call, lots to pull. Monday 14 Dec: the damp
+spell and the inbound trucks that will sweat. A line stays on the list after it is done, with SCO's own record of the
+closed Issue (time, who, resolution note), so the numbers never shift under the reader."""
 import collections, datetime as dt, iris
-from . import config, db, gs1
+from . import config, db, gs1, money
 
+KPI_SUPPLIER = "FloorLoopSuppliersToCall"; KPI_DAMP = "FloorLoopDampAir"
 KPI_TRUCK = "FloorLoopTrucksToHold"; KPI_LOT = "FloorLoopLotsToPull"; KPI_PROMISE = "FloorLoopPromisesAtRisk"
+KPIS = (KPI_SUPPLIER, KPI_PROMISE, KPI_LOT, KPI_DAMP, KPI_TRUCK)
 
 def _day(ts):
     d = dt.datetime.strptime(str(ts)[:16], "%Y-%m-%d %H:%M")
@@ -13,92 +17,128 @@ def _date(ts):
     d = dt.datetime.strptime(str(ts)[:10], "%Y-%m-%d")
     return d.strftime("%a %d %b").replace(" 0", " ")
 
-def open_issues():
-    rows = db.q("SELECT uid, triggerObjectId, impactedObjectId, recordCreatedTime FROM SC_Data.Issue WHERE status = 'open' AND triggerObjectId IN (?,?,?)",
-                KPI_TRUCK, KPI_LOT, KPI_PROMISE)
+def _n(k, word, plural=None):
+    return "%s %s" % ("{:,}".format(k), word if k == 1 else (plural or word + "s"))
+
+def issues():
+    """The Floor Loop Issues in SCO that are open, or that the floor closed from Floor Loop."""
+    rows = db.q("SELECT uid, triggerObjectId, impactedObjectId, status, closeTime, lastUpdatedTime, resolutionNote, resolutionUser, recordCreatedTime FROM SC_Data.Issue "
+                "WHERE triggerObjectId IN (?,?,?,?,?) AND (status = 'open' OR resolutionNote %STARTSWITH 'Floor Loop')", *KPIS)
     by = collections.defaultdict(list)
     for r in rows:
         by[r["triggerObjectId"]].append(r)
     return by
 
+def open_issues():
+    return {k: [i for i in v if i["status"] == "open"] for k, v in issues().items()}
+
 def asof():
     return dt.datetime.strptime(iris.cls("FloorLoop.Util").AsOf(), "%Y-%m-%d")
 
+def _line(key, kind, when, title, detail, stake, iss, objects, facts=None):
+    closed = [i for i in iss if i["status"] != "open"]
+    done = bool(iss) and len(closed) == len(iss)
+    for i in closed:   # SCO 1.7.3's closeIssueWithComment leaves closeTime empty; lastUpdatedTime is when it closed
+        i["closeTime"] = i["closeTime"] or i.get("lastUpdatedTime")
+    last = max(closed, key=lambda i: str(i["closeTime"] or "")) if closed else None
+    return {"key": key, "kind": kind, "when": when, "title": title, "detail": detail, "atStake": round(stake or 0, 2),
+            "atStakeText": money.usd(stake), "facts": facts or {}, "issues": [i["uid"] for i in iss], "objects": objects,
+            "done": done, "doneAt": str(last["closeTime"]) if done and last else None,
+            "sco": {"note": last["resolutionNote"], "user": last["resolutionUser"], "closed": str(last["closeTime"]),
+                    "open": len(iss) - len(closed), "total": len(iss)} if last else {"open": len(iss), "total": len(iss)}}
+
 def build(host=""):
-    by = open_issues()
+    by = issues()
     today = asof()
     lines = []
-    # trucks
-    tr = {r["shipment"]: r for r in db.q("SELECT shipment, supplierName, origin, eta, cargoC, dockDewC, dockRH, margin, wrapHours, verdict FROM FloorLoop_Data.Truck")}
-    for i in sorted(by[KPI_TRUCK], key=lambda r: str(tr.get(r["impactedObjectId"], {}).get("eta"))):
-        t = tr.get(i["impactedObjectId"])
-        if not t: continue
-        city = (t["origin"] or "").split(",")[0]
-        lines.append({"key": "T-" + t["shipment"][:8], "kind": "truck",
-            "title": "Truck %s from %s: keep it wrapped %d h" % (t["shipment"][:4].upper(), city, t["wrapHours"] or 1),
-            "detail": "%s from %s, due %s. Cartons about %.1f°C, dock dew point %.1f°C: water will form on them (+%.1f°C)." %
-                      (t["supplierName"], t["origin"], _day(t["eta"]), t["cargoC"], t["dockDewC"], t["margin"]),
-            "facts": {"margin": t["margin"], "rh": t["dockRH"], "eta": str(t["eta"]), "shipment": t["shipment"]},
-            "issues": [i["uid"]], "objects": [t["shipment"]]})
-    # lots, grouped by item
-    lots = {r["uid"]: r for r in db.q("SELECT uid, productId, lotNumber, expirationDate, quantity FROM SC_Data.ProductInventory")}
-    names = {r["uid"]: r["name"] for r in db.q("SELECT uid, name FROM SC_Data.Product")}
-    prod = collections.defaultdict(list)
-    for i in by[KPI_LOT]:
-        l = lots.get(i["impactedObjectId"])
-        if l: prod[l["productId"]].append((l, i))
-    for pid, items in sorted(prod.items(), key=lambda kv: -sum(float(l["quantity"] or 0) for l, _ in kv[1])):
-        items.sort(key=lambda x: str(x[0]["expirationDate"]))
-        nxt = fefo(pid)
-        units = sum(float(l["quantity"] or 0) for l, _ in items)
-        bad = ", ".join("%s (%s)" % (l["lotNumber"], _exp(l["expirationDate"], today)) for l, _ in items[:4]) + (" and %d more" % (len(items) - 4) if len(items) > 4 else "")
-        ship = ("Ship from lot %s (expires %s)." % (nxt["lotNumber"], _date(nxt["expirationDate"]))) if nxt else "No lot of this item can ship."
-        lines.append({"key": "P-" + pid, "kind": "lot",
-            "title": "%s: pull %d lot%s (%s units)" % (names.get(pid, pid), len(items), "" if len(items) == 1 else "s", "{:,}".format(int(units))),
-            "detail": "%s Do not ship: %s." % (ship, bad),
-            "facts": {"lots": len(items), "units": units, "shipFrom": nxt["lotNumber"] if nxt else None},
-            "issues": [i["uid"] for _, i in items], "objects": [l["uid"] for l, _ in items]})
-    # stores
-    pr = {r["salesOrder"]: r for r in db.q("SELECT salesOrder, customerId, customerName, committed, odds, driver FROM FloorLoop_Data.Promise")}
+    # 1. suppliers to call (today)
+    sc = {r["supplierId"]: r for r in db.q("SELECT supplierId, supplierName, lateTrucks, atStake, title, detail, shortParts, backupName FROM FloorLoop_Data.SupplierCall")}
+    rank = lambda i: (-(1 if ((sc.get(i["impactedObjectId"]) or {}).get("shortParts") or "").strip(",") else 0), -float((sc.get(i["impactedObjectId"]) or {}).get("atStake") or 0))
+    for i in sorted(by[KPI_SUPPLIER], key=rank):
+        s = sc.get(i["impactedObjectId"])
+        if not s: continue
+        lines.append(_line("C-" + s["supplierId"], "supplier", "today", s["title"].split(":")[0] + ": " + _n(s["lateTrucks"], "truck") + " late",
+                           s["detail"], s["atStake"], [i], [s["supplierId"]],
+                           {"lateTrucks": s["lateTrucks"], "shortParts": [p for p in (s["shortParts"] or "").split(",") if p], "backup": s["backupName"]}))
+    # 2. stores to call (today)
+    pr = {r["salesOrder"]: r for r in db.q("SELECT p.salesOrder, p.customerId, p.customerName, p.committed, p.odds, p.driver, o.orderValue FROM FloorLoop_Data.Promise p JOIN SC_Data.SalesOrder o ON o.uid = p.salesOrder")}
     cust = collections.defaultdict(list)
     for i in by[KPI_PROMISE]:
         p = pr.get(i["impactedObjectId"])
         if p: cust[p["customerId"]].append((p, i))
     for cid, items in sorted(cust.items(), key=lambda kv: (-len(kv[1]), min(float(p["odds"]) for p, _ in kv[1]))):
         items.sort(key=lambda x: (str(x[0]["committed"]), float(x[0]["odds"])))
-        name = items[0][0]["customerName"]
-        n = len(items)
-        first = items[0][0]
-        lines.append({"key": "S-" + cid, "kind": "store",
-            "title": "Call %s: %d order%s will likely miss the date" % (name, n, "" if n == 1 else "s"),
-            "detail": _store_detail(items),
-            "facts": {"orders": n, "minOdds": min(float(p["odds"]) for p, _ in items)},
-            "issues": [i["uid"] for _, i in items], "objects": [p["salesOrder"] for p, _ in items]})
+        name = items[0][0]["customerName"]; n = len(items)
+        lines.append(_line("S-" + cid, "store", "today", "Call %s: %s will likely miss the date" % (name, _n(n, "order")),
+                           _store_detail(items), sum(float(p["orderValue"] or 0) for p, _ in items), [i for _, i in items],
+                           [p["salesOrder"] for p, _ in items], {"orders": n, "minOdds": min(float(p["odds"]) for p, _ in items)}))
+    # 3. lots to pull (today), grouped by item
+    lots = {r["uid"]: r for r in db.q("SELECT uid, productId, lotNumber, expirationDate, quantity FROM SC_Data.ProductInventory")}
+    names = {r["uid"]: r["name"] for r in db.q("SELECT uid, name FROM SC_Data.Product")}
+    prod = collections.defaultdict(list)
+    for i in by[KPI_LOT]:
+        l = lots.get(i["impactedObjectId"])
+        if l: prod[l["productId"]].append((l, i))
+    for pid, items in sorted(prod.items(), key=lambda kv: -sum(money.value(l["productId"], l["quantity"]) for l, _ in kv[1])):
+        items.sort(key=lambda x: str(x[0]["expirationDate"]))
+        nxt = fefo(pid)
+        units = sum(float(l["quantity"] or 0) for l, _ in items)
+        bad = ", ".join("%s (%s)" % (l["lotNumber"], _exp(l["expirationDate"], today)) for l, _ in items)
+        ship = ("Ship from lot %s instead (expires %s)." % (nxt["lotNumber"], _date(nxt["expirationDate"]))) if nxt else "No lot of this item can ship: reorder."
+        lines.append(_line("P-" + pid, "lot", "today", "%s: pull %s (%s units)" % (names.get(pid, pid), _n(len(items), "lot"), "{:,}".format(int(units))),
+                           "Stores need 21 days of shelf life, so these must not ship: %s. %s" % (bad, ship),
+                           sum(money.value(pid, l["quantity"]) for l, _ in items), [i for _, i in items], [l["uid"] for l, _ in items],
+                           {"lots": len(items), "units": units, "shipFrom": nxt["lotNumber"] if nxt else None}))
+    # 4. the damp spell (Monday)
+    dp = {r["site"]: r for r in db.q("SELECT site, title, detail, atStake, hours, maxRH, maxDewC, indoorRH, spellFrom FROM FloorLoop_Data.Damp")}
+    for i in by[KPI_DAMP]:
+        d = dp.get(i["impactedObjectId"])
+        if not d or not d["title"]: continue
+        lines.append(_line("D-" + d["site"], "damp", "monday", d["title"], d["detail"], d["atStake"], [i], [d["site"]],
+                           {"hours": d["hours"], "maxRH": d["maxRH"], "maxDew": d["maxDewC"], "indoorRH": d["indoorRH"], "from": str(d["spellFrom"])}))
+    # 5. trucks that will sweat (Monday)
+    tr = {r["shipment"]: r for r in db.q("SELECT shipment, supplierName, origin, eta, cargoC, dockDewC, dockRH, margin, wrapHours, verdict FROM FloorLoop_Data.Truck")}
+    cargo = collections.defaultdict(list)
+    for r in db.q("SELECT l.supplyShipmentId, l.productId, l.quantityShipped FROM SC_Data.SupplyShipmentLine l JOIN FloorLoop_Data.Truck t ON t.shipment = l.supplyShipmentId"):
+        cargo[r["supplyShipmentId"]].append((r["productId"], float(r["quantityShipped"] or 0)))
+    for i in sorted(by[KPI_TRUCK], key=lambda r: (str(tr.get(r["impactedObjectId"], {}).get("eta")), -float(tr.get(r["impactedObjectId"], {}).get("margin") or 0))):
+        t = tr.get(i["impactedObjectId"])
+        if not t: continue
+        city = (t["origin"] or "").split(",")[0]
+        c = cargo[t["shipment"]]
+        what = ", ".join("%s %s" % ("{:,}".format(int(q)), names.get(p, p)) for p, q in sorted(c, key=lambda x: -x[1]))
+        wh = int(t["wrapHours"] or 1)
+        lines.append(_line("T-" + t["shipment"][:8], "truck", "monday", "Truck %s from %s: keep it wrapped %s" % (t["shipment"][:4].upper(), city, _n(wh, "hour")),
+                           "%s, due %s with %s. Cartons about %.1f°C, dock dew point %.1f°C: water will form on them (%.1f°C margin). Leave the stretch wrap on for %s indoors: by then the cartons are 1°C above the dew point and stay dry when unwrapped." %
+                           (t["supplierName"], _day(t["eta"]), what or "its load", t["cargoC"], t["dockDewC"], t["margin"], _n(wh, "hour")),
+                           sum(money.value(p, q) for p, q in c), [i], [t["shipment"]],
+                           {"margin": t["margin"], "rh": t["dockRH"], "eta": str(t["eta"]), "shipment": t["shipment"], "wrapHours": wh}))
     for n, l in enumerate(lines, 1):
         l["n"] = n
         l["url"] = "%s/floorloop/m.html#l=%s" % (host, l["key"])
     return lines
 
 def _driver(s):
-    """'X not shipped yet (committed ship 12-11)' -> 'X not shipped yet (was due to ship 11 Dec)'; 'on a truck since 12-09' -> '... since 9 Dec'"""
+    """'X not shipped yet (committed ship 12-11)' -> 'X has not shipped (was due to ship 11 Dec)'; 'on a truck since 12-09' -> '... since 9 Dec'"""
     import re
     def md(m):
-        d = dt.date(2026, int(m.group(1)), int(m.group(2))); return "%d %s" % (d.day, d.strftime("%b"))
-    s = re.sub(r"\(committed ship (\d\d)-(\d\d)\)", lambda m: "(was due to ship %s)" % md(m), s or "")
+        d = dt.date(2026, int(m.group(1)), int(m.group(2))); return d.strftime("%a %d %b").replace(" 0", " ")
+    s = re.sub(r"not shipped yet \(committed ship (\d\d)-(\d\d)\)", lambda m: "has not shipped (it was due to ship %s)" % md(m), s or "")
     return re.sub(r"since (\d\d)-(\d\d)", lambda m: "since " + md(m), s)
 
 def _store_detail(items):
     p = items[0][0]
     s = "Order %s, due %s: %s. %d%% chance it arrives on time." % (p["salesOrder"][:4].upper(), _date(p["committed"]), _driver(p["driver"]), round(100 * float(p["odds"])))
-    rest = [float(q["odds"]) for q, _ in items[1:]]
+    rest = [q for q, _ in items[1:]]
     if rest:
-        lo, hi = round(100 * min(rest)), round(100 * max(rest))
-        s += " %d more order%s at %s." % (len(rest), "" if len(rest) == 1 else "s", ("%d%%" % lo) if lo == hi else ("%d–%d%%" % (lo, hi)))
-    return s
+        lo, hi = round(100 * min(float(q["odds"]) for q in rest)), round(100 * max(float(q["odds"]) for q in rest))
+        s += " Also %s: %s." % (_n(len(rest), "order"), ", ".join("%s due %s" % (q["salesOrder"][:4].upper(), _date(q["committed"])) for q in rest))
+        s += " Chance on time %s." % (("%d%%" % lo) if lo == hi else ("%d–%d%%" % (lo, hi)))
+    return s + " Offer a new date or a split delivery."
 
 def _exp(e, today):
     d = (dt.datetime.strptime(str(e)[:10], "%Y-%m-%d") - today).days
-    return "expired" if d <= 0 else "%d d left" % d
+    return "expired" if d <= 0 else "%s left" % _n(d, "day")
 
 def fefo(product, site=config.WAREHOUSE):
     """Task 2 lives in ObjectScript (FloorLoop.FEFO.Next); the list uses the very same answer."""

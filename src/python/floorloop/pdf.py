@@ -1,13 +1,13 @@
-"""The Monday list as one A4 page, and lot labels, made inside IRIS (fpdf2 + segno, pure Python).
-This is Floor Loop's take on Ideas Portal DPI-I-282 "PDF reports for IRIS BI": the header tiles are SCO Business KPI
-values computed from IRIS BI cubes, the body is the list the KPIs raised."""
+"""The floor sheet (the open lines, a QR per line) and lot labels, made inside IRIS (fpdf2 + segno, pure Python).
+The header tiles are SCO Business KPI values computed from IRIS BI cubes; the body is the list the KPIs raised."""
 import io, json, os, tempfile, datetime as dt, iris
 import segno
 from fpdf import FPDF
 from . import config, db, lines as L, gs1
 
 INK = (17, 17, 17); MUTED = (110, 110, 110); RULE = (225, 225, 225)
-KIND = {"truck": "TRUCK", "store": "STORE", "lot": "LOTS"}
+KIND = {"supplier": "CALL SUPPLIER", "store": "CALL STORE", "lot": "PULL LOTS", "damp": "DAMP AIR", "truck": "TRUCK"}
+WHEN = {"today": "Today", "monday": "Monday 14 Dec"}
 
 def _qr_png(data):
     b = io.BytesIO(); segno.make(data, error="m").save(b, kind="png", scale=6, border=1, dark="#111"); b.seek(0); return b
@@ -25,36 +25,45 @@ def _kpi(name, expand=""):
     return str(vals[0].get("value", ""))
 
 def _txt(s):
-    return (s or "").replace("’", "'").replace("–", "-").replace("—", "-")
+    s = (s or "").replace("\u2019", "'").replace("\u2013", "-").replace("\u2014", "-").replace("\u201c", '"').replace("\u201d", '"').replace("\u2026", "...")
+    return s.encode("latin-1", "replace").decode("latin-1")
 
 def sheet(host):
-    ls = L.build(host)
+    ls = [l for l in L.build(host) if not l.get("done")]
     asof = L.asof()
     pdf = FPDF(format="A4", unit="mm"); pdf.set_auto_page_break(True, 12); pdf.add_page(); pdf.set_margins(14, 12, 14)
     pdf.set_font("Helvetica", "B", 18); pdf.set_text_color(*INK)
     pdf.cell(0, 9, "Floor sheet  -  %s" % asof.strftime("%A %d %B %Y"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 9); pdf.set_text_color(*MUTED)
-    pdf.cell(0, 5, "CrunchCo Harrisburg DC. Scan a line with any phone camera when it is done; the issue closes in SCO.", new_x="LMARGIN", new_y="NEXT")
+    pdf.cell(0, 5, "CrunchCo Harrisburg DC, open lines on %s. Scan a line with any phone camera when it is done; its SCO Issue closes." % asof.strftime("%d %b %Y"), new_x="LMARGIN", new_y="NEXT")
     # KPI tiles from SCO Business KPIs
-    tiles = [("Trucks to keep wrapped", _kpi("FloorLoopTrucksToHold")), ("Store orders at risk", _kpi("FloorLoopPromisesAtRisk")),
-             ("Lots that must not ship", _kpi("FloorLoopLotsToPull")), ("Stock that cannot ship", _kpi("FloorLoopExpiringPct", "product"))]
-    y = pdf.get_y() + 3; x = 14; w = (210 - 28 - 9) / 4
+    tiles = [("Suppliers to call", _kpi("FloorLoopSuppliersToCall")), ("Store orders at risk", _kpi("FloorLoopPromisesAtRisk")),
+             ("Lots that must not ship", _kpi("FloorLoopLotsToPull")), ("Damp spells ahead", _kpi("FloorLoopDampAir")),
+             ("Trucks to keep wrapped", _kpi("FloorLoopTrucksToHold"))]
+    y = pdf.get_y() + 3; x = 14; w = (210 - 28 - 4 * 3) / 5
     for label, val in tiles:
         pdf.set_draw_color(*RULE); pdf.rect(x, y, w, 16)
         pdf.set_xy(x + 3, y + 2); pdf.set_font("Helvetica", "B", 14); pdf.set_text_color(*INK); pdf.cell(w - 6, 7, str(val if val != "" else "-"))
         pdf.set_xy(x + 3, y + 9); pdf.set_font("Helvetica", "", 7.5); pdf.set_text_color(*MUTED); pdf.cell(w - 6, 5, label)
         x += w + 3
     pdf.set_y(y + 21)
+    when = None
     for l in ls:
+        if l.get("when") != when:
+            when = l.get("when")
+            if pdf.get_y() > 250: pdf.add_page()
+            pdf.set_font("Helvetica", "B", 12); pdf.set_text_color(*INK); pdf.cell(0, 8, WHEN.get(when, when or ""), new_x="LMARGIN", new_y="NEXT")
         top = pdf.get_y()
         if top > 262: pdf.add_page(); top = pdf.get_y()
         pdf.image(_qr_png(l["url"]), x=14, y=top, w=17, h=17)
         pdf.set_xy(34, top); pdf.set_font("Helvetica", "B", 7); pdf.set_text_color(*MUTED)
-        pdf.cell(0, 4, "%d  %s" % (l["n"], KIND[l["kind"]]), new_x="LMARGIN", new_y="NEXT")
+        pdf.cell(120, 4, "%d  %s" % (l["n"], KIND.get(l["kind"], l["kind"].upper())))
+        pdf.set_text_color(*INK); pdf.cell(35, 4, _txt(l.get("atStakeText") or ""), align="R", new_x="LMARGIN", new_y="NEXT")
         pdf.set_x(34); pdf.set_font("Helvetica", "B", 10.5); pdf.set_text_color(*INK)
         pdf.multi_cell(150, 5, _txt(l["title"]), new_x="LMARGIN", new_y="NEXT")
         pdf.set_x(34); pdf.set_font("Helvetica", "", 8); pdf.set_text_color(*MUTED)
-        pdf.multi_cell(150, 3.8, _txt(l["detail"])[:560], new_x="LMARGIN", new_y="NEXT")
+        d = _txt(l["detail"])
+        pdf.multi_cell(150, 3.8, d if len(d) <= 700 else d[:d.rfind(" ", 0, 690)] + " ... (rest on the phone page)", new_x="LMARGIN", new_y="NEXT")
         pdf.rect(196 - 5, top + 1, 5, 5)   # tick box for people without a phone
         pdf.set_y(max(pdf.get_y(), top + 18) + 2); pdf.set_draw_color(*RULE); pdf.line(14, pdf.get_y() - 1, 196, pdf.get_y() - 1)
     out = os.path.join(tempfile.gettempdir(), "floorloop-sheet.pdf"); pdf.output(out); return out
@@ -75,4 +84,76 @@ def labels(host):
         pdf.cell(37, 4, "LOT %s" % l["lotNumber"], new_x="LEFT", new_y="NEXT")
         pdf.cell(37, 4, "EXP %s" % str(l["expirationDate"])[:10], new_x="LEFT", new_y="NEXT")
         pdf.set_font("Helvetica", "", 6); pdf.cell(37, 4, "(01)%s(10)%s" % (g[l["productId"]], l["lotNumber"]))
+        if i % 24 == 0:
+            pdf.set_xy(3, 0.4); pdf.set_font("Helvetica", "", 5); pdf.set_text_color(*MUTED)
+            pdf.cell(0, 2.2, "Demo labels: the GTINs are illustrative (GS1's demo prefix 952), made up for the contest data's items.")
     out = os.path.join(tempfile.gettempdir(), "floorloop-labels.pdf"); pdf.output(out); return out
+
+
+# ---- DPI-I-282: an IRIS BI dashboard printed to PDF. FloorLoop.BI.Print.Data() runs each pivot widget's MDX and hands
+# over plain rows and columns; this lays them out: chart widgets as horizontal bars (stacked per column) plus the numbers.
+SERIES = [(47, 107, 216), (140, 109, 31), (180, 35, 24), (29, 107, 69), (110, 110, 110)]
+
+def _num(v):
+    if v == "" or v is None: return ""
+    try: f = float(v)
+    except Exception: return _txt(str(v))
+    return "{:,}".format(int(f)) if abs(f - round(f)) < 1e-9 else "{:,.2f}".format(f)
+
+def dashboard(d):
+    pdf = FPDF(format="A4", unit="mm"); pdf.set_auto_page_break(True, 14); pdf.add_page(); pdf.set_margins(14, 12, 14)
+    pdf.set_font("Helvetica", "B", 16); pdf.set_text_color(*INK)
+    pdf.multi_cell(0, 7.5, _txt(d.get("title") or d["name"]), new_x="LMARGIN", new_y="NEXT")
+    pdf.set_font("Helvetica", "", 8.5); pdf.set_text_color(*MUTED)
+    now = dt.datetime.utcnow().strftime("%d %b %Y %H:%M UTC")
+    pdf.multi_cell(0, 4.2, align="L", text=_txt("IRIS BI dashboard %s, printed %s. Each widget's pivot was run against its cube for this print. %s" % (d["name"], now, d.get("description") or "")), new_x="LMARGIN", new_y="NEXT")
+    pdf.ln(3)
+    for w in d.get("widgets", []):
+        rows, cols = w.get("rows") or [], w.get("columns") or []
+        need = 12 + 5 * len(rows) * (2 if "chart" in (w.get("subtype") or "").lower() else 1)
+        if pdf.get_y() + min(need, 80) > 280: pdf.add_page()
+        pdf.set_font("Helvetica", "B", 11); pdf.set_text_color(*INK)
+        pdf.multi_cell(0, 5.5, _txt(w.get("title") or w.get("dataSource")), new_x="LMARGIN", new_y="NEXT")
+        if w.get("skipped") or w.get("error"):
+            pdf.set_font("Helvetica", "I", 8.5); pdf.set_text_color(*MUTED)
+            pdf.multi_cell(0, 4.5, _txt(w.get("skipped") or w.get("error")), new_x="LMARGIN", new_y="NEXT"); pdf.ln(3); continue
+        if "chart" in (w.get("subtype") or "").lower() and rows and cols:
+            _bars(pdf, rows, cols)
+        _table(pdf, rows, cols)
+        pdf.set_font("Helvetica", "", 6.5); pdf.set_text_color(*MUTED)
+        pdf.multi_cell(0, 3.2, _txt("%s  |  MDX: %s" % (w.get("dataSource"), w.get("mdx", ""))), align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.ln(4)
+    out = os.path.join(tempfile.gettempdir(), "floorloop-dashboard.pdf"); pdf.output(out); return out
+
+def _bars(pdf, rows, cols):
+    lw, x0, width, h = 58, 14 + 58, 210 - 28 - 58 - 22, 4.2
+    tot = [sum(float(c or 0) for c in r["cells"]) for r in rows]; mx = max(tot + [1e-9])
+    pdf.set_font("Helvetica", "", 7.5)
+    for r, t in zip(rows, tot):
+        if pdf.get_y() > 275: pdf.add_page()
+        y = pdf.get_y(); pdf.set_text_color(*INK); pdf.set_xy(14, y); pdf.cell(lw - 2, h, _txt(r["label"])[:40], align="R")
+        x = x0
+        for i, c in enumerate(r["cells"]):
+            wv = width * float(c or 0) / mx
+            if wv > 0:
+                pdf.set_fill_color(*SERIES[i % len(SERIES)]); pdf.rect(x, y + 0.5, max(wv - 0.4, 0.2), h - 1, style="F"); x += wv
+        pdf.set_text_color(*MUTED); pdf.set_xy(x + 1.5, y); pdf.cell(20, h, _num(t))
+        pdf.set_y(y + h + 0.6)
+    if len(cols) > 1:
+        x = x0; y = pdf.get_y() + 0.5
+        for i, c in enumerate(cols):
+            pdf.set_fill_color(*SERIES[i % len(SERIES)]); pdf.rect(x, y + 1, 3, 3, style="F")
+            pdf.set_xy(x + 4, y); pdf.set_text_color(*INK); pdf.cell(pdf.get_string_width(_txt(c)) + 2, 5, _txt(c)); x = pdf.get_x() + 4
+        pdf.set_y(y + 6)
+    pdf.ln(1)
+
+def _table(pdf, rows, cols):
+    lw = 58; cw = min(32, (210 - 28 - lw) / max(1, len(cols)))
+    pdf.set_font("Helvetica", "B", 7.5); pdf.set_text_color(*MUTED); pdf.set_draw_color(*RULE)
+    pdf.cell(lw, 5, ""); [pdf.cell(cw, 5, _txt(c)[:22], align="R") for c in cols]; pdf.ln(5)
+    pdf.set_font("Helvetica", "", 8); pdf.set_text_color(*INK)
+    for r in rows:
+        if pdf.get_y() > 280: pdf.add_page()
+        y = pdf.get_y(); pdf.line(14, y, 14 + lw + cw * len(cols), y)
+        pdf.cell(lw, 4.6, _txt(r["label"])[:44]); [pdf.cell(cw, 4.6, _num(c), align="R") for c in r["cells"]]; pdf.ln(4.6)
+    pdf.ln(1)

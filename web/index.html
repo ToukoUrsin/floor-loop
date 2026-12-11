@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Floor Loop: Monday's list for the dock</title>
-<meta name="description" content="Floor Loop turns InterSystems Supply Chain Orchestrator data into the list a warehouse floor works through: trucks to keep wrapped, lots not to ship, stores to call.">
+<title>Floor Loop: the warehouse floor's list, on SCO</title>
+<meta name="description" content="Floor Loop turns InterSystems Supply Chain Orchestrator data into the list a warehouse floor works through: suppliers to call, stores to call, lots not to ship, damp air and trucks to keep wrapped.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='8' y='8' width='16' height='16' rx='3' fill='%23f2b630'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=5">
+<link rel="stylesheet" href="app.css?v=8">
 </head>
 <body>
 <div class="wrap">
@@ -18,25 +18,28 @@
   <div class="status wait" id="status" role="status"><i></i><span>Connecting to IRIS&#x2026;</span></div>
 
   <section class="intro">
-    <h1 id="headline"><span class="skel">Monday: 0 trucks will sweat, 0 items need lots pulled, 0 stores need a call.</span></h1>
-    <p class="lede" id="lede">Friday 11 December, 09:00, at CrunchCo's distribution center. Built on InterSystems Supply Chain Orchestrator: its Business KPIs raise one Issue per problem, and each line below closes its Issues when the floor marks it done.</p>
+    <h1 id="headline"><span class="skel">Today: call 0 suppliers and 0 stores, pull lots of 0 items. Monday: keep 0 trucks wrapped.</span></h1>
+    <p class="lede" id="lede">CrunchCo's distribution center, as of Friday 11 December 2026, 09:00 (the contest data's "today"). Each line below is an Issue that a Floor Loop Business KPI raised in InterSystems Supply Chain Orchestrator; Done closes it in SCO with your note.</p>
   </section>
 
   <div class="colA">
     <div class="kpis" id="kpis" aria-label="SCO Business KPIs"></div>
+    <p class="kfoot">Values read live from SCO's KPI API. The IRIS BI dashboard with the same cubes: <a href="/floorloop/bi.html">open it</a>, or <a href="/api/floorloop/dashboard.pdf" target="_blank" rel="noopener">print it as a PDF</a>.</p>
 
-    <h2 id="list-h">Monday's list</h2>
-    <p class="sub">Trucks first: they arrive Monday 09:00. Tap Done when it's done; the SCO Issue closes and the count above drops.</p>
+    <h2 id="list-h">The list</h2>
+    <p class="sub">Suppliers holding a part the DC is short of come first; after that, most money at stake first. Tap Done when it's done (a note is optional): the SCO Issue closes with your note and the count above drops. <span id="reopen"></span></p>
     <div class="tabs" role="group" aria-label="Filter the list">
       <button data-f="all" aria-pressed="true">All</button>
-      <button data-f="truck" aria-pressed="false">Trucks</button>
+      <button data-f="supplier" aria-pressed="false">Suppliers</button>
+      <button data-f="store" aria-pressed="false">Stores</button>
       <button data-f="lot" aria-pressed="false">Lots</button>
-      <button data-f="store" aria-pressed="false">Calls</button>
+      <button data-f="monday" aria-pressed="false">Monday</button>
+      <button data-f="done" aria-pressed="false">Done</button>
     </div>
-    <ol class="lines" id="lines" aria-labelledby="list-h"></ol>
+    <div id="lines" aria-labelledby="list-h"></div>
 
     <h2>On paper</h2>
-    <p class="sub">The same list as one printout for people without a phone, and a label for every lot (GS1 Digital Link QR: any phone camera opens the verdict).</p>
+    <p class="sub">The list as a printout for people without a phone (one QR code per line), and a label for every lot (GS1 Digital Link QR: any phone camera opens the verdict).</p>
     <div class="paper">
       <a class="btn ghost" href="/api/floorloop/sheet.pdf" target="_blank" rel="noopener">Floor sheet (PDF)</a>
       <a class="btn ghost" href="/api/floorloop/labels.pdf" target="_blank" rel="noopener">Lot labels (PDF)</a>
@@ -45,39 +48,51 @@
 
   <div class="colB">
     <h2>Can this lot ship?</h2>
-    <p class="sub">Type the lot from the label, or scan its QR. Stores need 21 days of shelf life.</p>
+    <p class="sub">Type the lot from the label, or scan its QR. An item name gives the lot to ship next. Stores need 21 days of shelf life.</p>
     <div class="check">
       <form id="lotform" autocomplete="off">
-        <label class="sr" for="lot">Lot number</label>
-        <input id="lot" name="lot" placeholder="Lot, e.g. 6af9dd79" inputmode="text" spellcheck="false" autocapitalize="off">
+        <label class="sr" for="lot">Lot number or item</label>
+        <input id="lot" name="lot" placeholder="Lot or item, e.g. 6af9dd79" inputmode="text" spellcheck="false" autocapitalize="off">
         <button class="btn" type="submit">Check</button>
       </form>
       <div class="chips" id="chips"></div>
       <div class="verdict" id="verdict" aria-live="polite"></div>
     </div>
 
+    <h2>Humidity at the Harrisburg DC</h2>
+    <p class="sub" id="wx-sub">Hourly forecast from the Weather Feed in SCO's production.</p>
+    <div class="chart" id="wx"></div>
+
     <h2>Suppliers: share delivered late</h2>
-    <p class="sub">SCO KPI over every delivered shipment. Marks at the watch (35%) and warning (40%) thresholds.</p>
+    <p class="sub">SCO KPI over every delivered supply shipment since 20 Nov. Marks at the KPI's watch (35%) and warning (40%) thresholds.</p>
     <div class="bars" id="suppliers"></div>
 
     <h2>Stock that can't ship, by item</h2>
-    <p class="sub">Units expiring within 21 days, as a share of each item's stock.</p>
+    <p class="sub">Units that expire within 21 days, as a share of each item's stock.</p>
     <div class="bars" id="expiring"></div>
 
     <h2>Store orders by basket</h2>
     <p class="sub">Value of every store order line in SCO, per basket.</p>
     <div class="bars" id="revenue"></div>
 
+    <h2>Check it in SCO</h2>
+    <div class="links">
+      <a href="/api/floorloop/issues" target="_blank" rel="noopener">Every Floor Loop Issue, as SCO stores it <span>SC_Data.Issue</span></a>
+      <a href="/floorloop/bi.html">IRIS BI dashboard <span>FloorLoop/Sam</span></a>
+      <a href="/api/floorloop/kpi/FloorLoopSuppliersToCall" target="_blank" rel="noopener">One KPI through SCO's KPI API <span>FloorLoopSuppliersToCall</span></a>
+      <a href="/api/floorloop/weather" target="_blank" rel="noopener">The stored weather feed <span>FloorLoop_Data.WeatherHour</span></a>
+    </div>
+
     <h2>Why trust the list</h2>
     <div class="proof" id="proof"></div>
   </div>
 
   <footer class="colA">
-    <div>Data: the contest's SCO dataset, plus Open-Meteo hourly weather (CC BY 4.0) on each truck's route.</div>
-    <div><button class="btn ghost" id="reset" type="button">Reset the demo</button></div>
+    <div>Data: the contest's SCO dataset, plus Open-Meteo hourly weather (CC BY 4.0) at the DC and along each supplier's route. Prices come from CrunchCo's own purchase and store orders. GTINs on the labels are illustrative (GS1's demo prefix 952).</div>
+    <div><button class="btn ghost" id="reset" type="button">Reopen every line</button></div>
   </footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script src="app.js?v=5"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

@@ -13,7 +13,7 @@ Method Raise(pRequest As FloorLoop.Interop.RaiseIssues, Output pResponse As Floo
 {
 	do ##class(FloorLoop.Setup).BuildCubes()
 	set pResponse = ##class(FloorLoop.Interop.Result).%New()
-	set pResponse.summary = {"trucks":({}.%FromJSON(pRequest.trucks)), "promises":({}.%FromJSON(pRequest.promises)), "issues":({}.%FromJSON(##class(FloorLoop.Setup).RaiseIssues()))}.%ToJSON()
+	set pResponse.summary = {"trucks":({}.%FromJSON(pRequest.trucks)), "promises":({}.%FromJSON(pRequest.promises)), "damp":({}.%FromJSON($select(pRequest.damp="":"{}",1:pRequest.damp))), "suppliers":({}.%FromJSON($select(pRequest.suppliers="":"{}",1:pRequest.suppliers))), "issues":({}.%FromJSON(##class(FloorLoop.Setup).RaiseIssues()))}.%ToJSON()
 	set ^FloorLoop("lastRun") = $zdatetime($ztimestamp, 3)_"Z"
 	quit $$$OK
 }

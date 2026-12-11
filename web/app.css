@@ -104,8 +104,55 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--rule);font-si
   .wrap{max-width:980px;display:grid;grid-template-columns:minmax(0,1fr) 400px;column-gap:48px}
   .wrap > header.top,.wrap > .status,.wrap > .intro{grid-column:1/-1}
   .colA{grid-column:1} .colB{grid-column:2}
-  h1{font-size:38px;max-width:20ch}
+  h1{font-size:38px;max-width:28ch}
 }
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .colB > h2:first-child{margin-top:0}
+
+/* v6: sections, money, notes, SCO record, chart */
+.sec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:15px;font-weight:650;margin:22px 0 8px;letter-spacing:-.01em}
+.sec span{font-weight:400;font-size:13px;color:var(--muted)}
+#lines > .sec:first-child{margin-top:4px}
+ol.lines li .hd{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+ol.lines li .money{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap;cursor:help}
+ol.lines li.supplier .kind{color:#8a4b00}
+ol.lines li.damp .kind{color:#2f6bd8}
+ol.lines li.store .kind{color:var(--ink-2)}
+ol.lines li .note{flex:1 1 180px;min-width:0;font:inherit;font-size:14px;padding:7px 10px;border:1px solid var(--rule-2);border-radius:8px;background:#fff;color:var(--ink)}
+ol.lines li .note:disabled{background:#f6f6f4}
+ol.lines li .rec{font-size:13px;color:var(--muted);margin-left:auto}
+ol.lines li .sco{margin-top:8px;font-size:13.5px;color:var(--ok);background:var(--ok-bg);border-radius:8px;padding:8px 10px;line-height:1.4}
+ol.lines li .sco b{font-weight:650}
+ol.lines li.done{background:#fbfbfa}
+.empty{color:var(--muted);font-size:14px;padding:14px 0}
+.bar.warning .fill{background:var(--hold)}
+.bar.watch .fill{background:#b7791f}
+.bar .lab em{font-style:normal;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-left:4px}
+.bar.warning .lab em{color:var(--hold)}
+.verdict .warn{background:#fff6dc;border-radius:6px;padding:6px 8px}
+.kfoot{font-size:13px;color:var(--muted);margin:10px 0 0}
+.links span{color:var(--muted);font-size:12px;margin-left:6px;font-family:ui-monospace,monospace}
+.links{display:grid;gap:6px;font-size:14px;background:var(--card);border-radius:var(--r);padding:12px 16px;box-shadow:0 1px 2px rgba(23,22,15,.05),0 6px 20px -12px rgba(23,22,15,.18)}
+.chart{position:relative;background:var(--card);border-radius:var(--r);padding:12px 12px 10px;box-shadow:0 1px 2px rgba(23,22,15,.05),0 6px 20px -12px rgba(23,22,15,.18)}
+#wx svg{width:100%;height:auto;display:block;touch-action:pan-y}
+#wx .grid{stroke:#e6e7e3;stroke-width:1}
+#wx .ax{font-size:10px;fill:var(--muted);font-variant-numeric:tabular-nums}
+#wx .lab{font-size:10.5px;fill:var(--ink-2);font-weight:600}
+#wx .bl{font-size:10px;fill:#2f6bd8;font-weight:600}
+#wx .band{fill:#2f6bd8;opacity:.08}
+#wx .rule{stroke:var(--ink-2);stroke-width:1;stroke-dasharray:4 3}
+#wx .mark{stroke:var(--mark);stroke-width:2}
+#wx .out{fill:none;stroke:#8c6d1f;stroke-width:2;stroke-linejoin:round}
+#wx .in{fill:none;stroke:#2f6bd8;stroke-width:2;stroke-linejoin:round}
+#wx .xh{stroke:var(--ink-2);stroke-width:1}
+#wx .hit{fill:transparent;cursor:crosshair}
+#wx .tip{position:absolute;top:8px;width:190px;background:var(--ink);color:#fff;font-size:12px;line-height:1.35;border-radius:8px;padding:7px 9px;pointer-events:none}
+#wx .legend2{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:6px}
+#wx .legend2 i{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:5px}
+#wx .legend2 i.out{background:#8c6d1f}#wx .legend2 i.in{background:#2f6bd8}#wx .legend2 i.mk{background:var(--mark);width:2px;height:10px}
+#wx details{font-size:12.5px;margin-top:6px;color:var(--muted)}
+#wx table{border-collapse:collapse;width:100%;margin-top:6px}
+#wx td,#wx th{text-align:left;padding:2px 4px;border-bottom:1px solid var(--rule)}
+#wx-sub{font-size:13px;color:var(--ink-2);margin:0 0 8px}
+#wx .legend2 i.rl{background:none;border-top:1px dashed var(--ink-2);height:0}

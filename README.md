@@ -1,52 +1,63 @@
 # Floor Loop
 
-**TL;DR** Floor Loop turns InterSystems Supply Chain Orchestrator into the list a warehouse floor works from on Monday morning: 7 inbound trucks to keep wrapped because water will form on cold cartons, 62 lots that must not ship, and 9 stores to call because their order will probably be late. SCO's Business KPIs raise one SCO Issue per problem; when someone taps Done on a phone, or scans the line's QR code, the Issue closes and the KPI count drops. The same list prints as a one-page PDF made by IRIS, with QR labels for every lot.
+**TL;DR** Floor Loop turns InterSystems Supply Chain Orchestrator into the list a warehouse floor works from, covering all three of Sam's problems: the 4 suppliers to call because a late truck carries stock the DC is short of, the 9 stores to warn, the 62 lots that must not ship, the damp air due at the dock on Monday and the 7 inbound trucks to keep wrapped. Five SCO Business KPIs raise one SCO Issue per job, ranked by the money at stake. Tapping Done, or scanning the line's QR code, closes the Issue in SCO with your note, and the KPI count drops. The same cubes feed an IRIS BI dashboard, and any IRIS BI dashboard prints as a PDF (Community Idea DPI-I-282).
 
-**Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (opens the 09:00 snapshot at once; the live IRIS server wakes up within a minute after a quiet spell)
+**Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (shows the 09:00 snapshot at once; the IRIS server behind it wakes up within a minute after a quiet spell)
 
 ![Floor Loop on a phone and on a desktop](docs/floor-loop.png)
 
-## Try it in two minutes
+## Try it in three minutes
 
-1. Open the [live demo](https://hk-holiday-rush-supply-ch.fly.dev). The headline and the six tiles are SCO Business KPI values, read live from IRIS.
-2. Under **Monday's list**, tap **Done** on the first truck. The SCO Issue behind it closes and the *trucks to keep wrapped* tile goes from 7 to 6.
-3. Tap **Show QR** on a line and scan it with a phone: the phone page has one big **Mark done** button that does the same.
-4. Under **Can this lot ship?**, try `b271d9a8`: it expires in 4 days, so the answer is *don't ship, take 1c9129bd instead*. The answer comes from the Next-Expiring Lot API.
-5. Under **On paper**, open the floor sheet PDF and the lot labels PDF. Each label's QR code is a GS1 Digital Link that answers *ship / don't ship* when scanned.
-6. **Reset the demo** (bottom of the page) re-raises every Issue.
+1. Open the [live demo](https://hk-holiday-rush-supply-ch.fly.dev). The headline and the eight tiles are SCO Business KPI values, read live from IRIS.
+2. Line 1 is **Call Golden Oven Bakery**: the DC can ship 70 boxes of candy canes, store orders need 109 by Fri 18 Dec, and the 430 that would cover it are on Golden Oven's late truck. Type a note (`They confirm Sat 12 Dec`) and tap **Done**. SCO closes the Issue with your note, the *suppliers to call* tile drops from 4 to 3, and **SCO's record** shows the closed row in `SC_Data.Issue`.
+3. Look at **Humidity at the Harrisburg DC**: 29 hours of damp air from Monday 01:00. The **Damp air** line says what to do about it; the **Truck** lines name the loads that will sweat.
+4. In **Can this lot ship?** try `b271d9a8` (expires in 4 days: *don't ship, take 1c9129bd*) or just `candy canes` (the lot to ship next).
+5. Under **Check it in SCO**, open every Floor Loop Issue as SCO stores it, the **IRIS BI dashboard**, and **Print as PDF**.
+6. **QR** on any line opens the phone page; the floor sheet and lot label PDFs are under **On paper**.
+
+On the public demo a line marked done reopens by itself after 10 minutes, so the next visitor finds the full list. **Reopen every line** at the bottom does it at once.
 
 ## The problem
 
-The contest dataset is CrunchCo's distribution center in Harrisburg PA on Friday 11 December 2026, with Sam, the warehouse manager, facing three problems: suppliers that deliver late, stock that expires, and humidity. Sam is not going to read a cube. On Monday at 09:00 the floor needs to know what to do first.
+The contest dataset is CrunchCo's distribution center in Harrisburg PA on Friday 11 December 2026, 09:00. Sam, the warehouse manager, has three problems: suppliers that deliver late, stock that expires, and humidity. Sam is not going to read a cube. The floor needs to know what to do first, and what it is worth.
 
-Floor Loop answers with one numbered list, trucks first because they arrive first:
+Floor Loop answers with one numbered list. Today's calls and floor work come first, then Monday:
 
 | Line | What the floor does | How Floor Loop decides |
 |---|---|---|
-| **Truck** (7) | Keep the load wrapped for N hours after it arrives | Hourly weather along each truck's route (25 points) gives the cartons' temperature at the dock. If the dock air's dew point is above it, water will form on them. |
-| **Lots** (15 items, 62 lots) | Pull the lots that expire within 3 weeks; ship from the named lot | First-expiry-first-out over SCO's inventory, skipping expired lots and lots inside the 21-day window. |
-| **Store call** (9) | Call the store before the order is late | 1,000 simulated futures per open order, drawn from how late CrunchCo has shipped before and how long its trucks took. Orders with under 30% odds of arriving by the committed date. |
+| **Call supplier** (4) | Call the supplier, ask for firm dates; if they can't confirm, the line names the backup | A truck is late when its ETA is after the date agreed on the purchase order. Floor Loop calls only when a late truck carries a part the DC can't cover for store orders due within 7 days, or when 2 or more of the supplier's trucks are late. The backup is the supplier with the lowest late share (all six ship all 16 parts). Trucks past their ETA with no arrival in SCO are counted as *check receiving first*, not as late. |
+| **Call store** (9 stores, 24 orders) | Call the store: offer a new date or a split delivery | 1,000 simulated futures per open order, drawn from how late CrunchCo has shipped before and how long its trucks took. Orders under 30% odds of arriving by the committed date. |
+| **Pull lots** (15 items, 62 lots) | Pull the named lots; ship from the lot the line names | First-expiry-first-out over SCO's inventory. Stores need 21 days of shelf life, so lots expiring within 21 days must not ship. |
+| **Damp air** (Monday) | Keep dock doors shut between trucks, keep cookies and chocolate away from the doors | Open-Meteo hourly humidity and dew point at the DC. A damp spell is 3 or more hours at 85% RH or more whose air, warmed to the DC's 15 °C, is still 65% RH or more. Monday: 29 hours, dew point up to 13.2 °C, 89% RH indoors. A humid but cold spell is shown as harmless. |
+| **Truck** (7, Monday) | Leave the stretch wrap on for N hours after it arrives | Hourly weather along each truck's route (25 points) gives the cartons' temperature at the dock. Water forms on them when the dock air's dew point is above it. |
 
-Why the dew point and not "humidity above 80%": a rule on outdoor relative humidity would flag **48** of the 110 trucks on the road. Water only forms where the cartons are colder than the dew point of the dock air, and that is **7** trucks, by 1.3 to 2.4 °C.
+Every line shows the money at stake: late cargo and store orders waiting for a short part at purchase price (from SCO's purchase order lines), store order value, stock at purchase price. Within each part the biggest money comes first; supplier calls about a part the DC is short of come before the rest.
+
+Why the dew point and not "humidity above 80%": a rule on outdoor relative humidity flags **48** of the 110 trucks on the road. Water only forms where the cartons are colder than the dew point of the dock air, and that is **7** trucks, by 1.3 to 2.4 °C.
 
 ## Contest tasks
 
 | Task | Where in Floor Loop |
 |---|---|
-| 1. Supplier Performance KPI (Analytics Cube, Business KPI) | Cube `FloorLoopSupplier` on `SC.Data.SupplyShipment`, KPI `FloorLoopSupplierLate`: share of delivered shipments that arrived after the purchase order's committed date, per supplier, with watch (35%) and warning (40%) thresholds. Shown as bars on the page. |
-| 2. Next-Expiring Lot API (IRIS REST) | `GET /api/floorloop/fefo/:item?days=21` ([FloorLoop.FEFO](src/cls/FloorLoop/FEFO.cls), ObjectScript and SQL over `SC_Data.ProductInventory`). Returns the lot to ship plus every skipped lot and why. A lot is shippable when it expires *after* today + 21 days; `days` changes the window. |
-| 3. Humidity Alerts (Data Integration, Business KPI, Issue Management) | Interoperability production items added to SCO's own production: **FloorLoop Weather Service** (Open-Meteo hourly temperature, humidity and dew point) → **FloorLoop Floor Planner** (business process) → **FloorLoop Issue Operation**, which runs SCO's KPI issue update. KPI `FloorLoopTrucksToHold` raises one SCO Issue per truck that will sweat; `FloorLoopRHAlarmTrucks` keeps the plain humidity > 80% rule for comparison. |
-| 4. Warehouse Dashboard (Cube, KPI, Dashboard) | The web page: % of stock expiring, late store orders, store order value by basket, supplier lateness, the three issue KPIs and Monday's list. Five cubes, eight KPIs. |
+| 1. Supplier Performance KPI (Analytics Cube, Business KPI) | Cube `FloorLoopSupplier` on `SC.Data.SupplyShipment`, KPI `FloorLoopSupplierLate`: share of delivered shipments that arrived after the committed date, per supplier, with watch (35%) and warning (40%) thresholds. It feeds the supplier line: cube `FloorLoopSupplierCall` on `SC.Data.Supplier` and issue KPI `FloorLoopSuppliersToCall` raise one SCO Issue per supplier to call. |
+| 2. Next-Expiring Lot API (IRIS REST) | `GET /api/floorloop/fefo/:item?days=21` ([FloorLoop.FEFO](src/cls/FloorLoop/FEFO.cls), ObjectScript and SQL over `SC_Data.ProductInventory`). Returns the lot to ship plus every skipped lot and why. A lot is shippable when it expires *after* today + 21 days; `days` changes the window. Issue KPI `FloorLoopLotsToPull` raises one Issue per lot that must not ship. |
+| 3. Humidity Alerts (Data Integration, Business KPI, Issue Management) | Interoperability items added to SCO's own production: **FloorLoop Weather Feed** (Open-Meteo hourly temperature, humidity and dew point for the DC and 24 points on the supplier routes, stored in `FloorLoop_Data.WeatherHour`) → **FloorLoop Floor Planner** → **FloorLoop Issue Operation**, which runs SCO's KPI issue update. Issue KPI `FloorLoopDampAir` raises an SCO Issue on the DC's location when damp air is coming; `FloorLoopTrucksToHold` raises one per truck that will sweat. `FloorLoopRHAlarmTrucks` keeps the plain humidity > 80% rule for comparison. |
+| 4. Warehouse Dashboard (Cube, KPI, Dashboard) | IRIS BI dashboard `FloorLoop/Sam` (six pivots over the Floor Loop cubes, [FloorLoop.BI.Dashboards](src/cls/FloorLoop/BI/Dashboards.cls)), shown read-only at `/floorloop/bi.html`. The web page shows the same KPIs as tiles and bars: % of stock that can't ship, late store orders, order value by basket, supplier lateness, the humidity chart and the list. Seven cubes, ten KPIs. |
 
 ## How it uses SCO
 
-- **SCO data model.** The organiser's CSVs are loaded into SCO's own `SC_Data` tables (locations, suppliers, orders, shipments, inventory). Nothing is kept in a side database.
-- **IRIS BI cubes.** `FloorLoopSupplier`, `FloorLoopTruck`, `FloorLoopLot`, `FloorLoopPromise` and `FloorLoopRevenue` ([src/cls/FloorLoop/Cube](src/cls/FloorLoop/Cube)).
-- **Business KPIs.** Eight KPIs created through SCO's KPI API from [data/kpis.json](data/kpis.json). Three are issue KPIs.
-- **Issue Management.** SCO raises the Issues itself (`SC.Core.Util.KpiIssueUtil`). Floor Loop closes them with `SC.Core.API.KPI.IssueApiImpl.closeIssueWithComment`, so the Issue's history says who closed it and how.
+- **SCO data model.** The organiser's CSVs are loaded into SCO's own `SC_Data` tables (locations, suppliers, orders, shipments, inventory). Floor Loop's own tables hold only what it computes (weather hours, truck verdicts, supplier calls, damp spells, the floor's actions).
+- **IRIS BI cubes.** `FloorLoopSupplier`, `FloorLoopSupplierCall`, `FloorLoopSite`, `FloorLoopTruck`, `FloorLoopLot`, `FloorLoopPromise` and `FloorLoopRevenue` ([src/cls/FloorLoop/Cube](src/cls/FloorLoop/Cube)).
+- **Business KPIs.** Ten KPIs created through SCO's KPI API from [data/kpis.json](data/kpis.json). Five are issue KPIs.
+- **Issue Management.** SCO raises the Issues itself (`SC.Core.Util.KpiIssueUtil`). Done closes them with `SC.Core.API.KPI.IssueApiImpl.closeIssueWithComment`: status closed, resolution *manual*, and a resolution note that says what was done, your note and who did it. `GET /api/floorloop/issues` lists the Floor Loop Issues straight from `SC_Data.Issue`.
 - **Interoperability.** Three items in `SC.Core.BP.SCDefaultProduction` (above).
-- **Embedded Python** for the weather feed, the condensation model, the promise odds, the list text, QR codes ([segno](https://pypi.org/project/segno/)) and the PDFs ([fpdf2](https://pypi.org/project/fpdf2/)): [src/python/floorloop](src/python/floorloop).
-- **GS1 Digital Link.** Each lot label's QR is `/01/<GTIN>/10/<lot>`; IRIS answers it ([FloorLoop.GS1](src/cls/FloorLoop/GS1.cls)).
+- **IRIS BI.** The `FloorLoop/Sam` dashboard, a view-only web application for it (`/bi`, whose role holds only `%DeepSee_Portal` use and the SC database: no Analyzer, no Architect, no edits), and the dashboard PDF printer.
+- **Embedded Python** for the weather feed, the condensation and damp-air models, the supplier calls, the promise odds, the list text, QR codes ([segno](https://pypi.org/project/segno/)) and the PDFs ([fpdf2](https://pypi.org/project/fpdf2/)): [src/python/floorloop](src/python/floorloop).
+- **GS1 Digital Link.** Each lot label's QR is `/01/<GTIN>/10/<lot>`; IRIS answers it ([FloorLoop.GS1](src/cls/FloorLoop/GS1.cls)). The dataset has no GTINs, so the labels use illustrative ones on GS1's demo prefix 952.
+
+## Community Idea: PDF reports for IRIS BI
+
+[DPI-I-282](https://ideas.intersystems.com/ideas/DPI-I-282) asks to "organize widgets on a list or several, and then print this view in a PDF file". `GET /api/floorloop/dashboard.pdf?name=Folder/Name.dashboard` does that for any saved IRIS BI dashboard: [FloorLoop.BI.Print](src/cls/FloorLoop/BI/Print.cls) opens the dashboard definition, runs every pivot widget's MDX through `%DeepSee.ResultSet` at print time and [pdf.py](src/python/floorloop/pdf.py) lays the results out on A4, in reading order: chart widgets as bars plus their numbers, table widgets as tables, the MDX under each. No Java or print server. `dashboard.json` returns the same data. KPI and other non-pivot widgets are listed but not drawn yet. A wrong name lists the dashboards that exist.
 
 ## Does the list beat a simple rule?
 
@@ -63,7 +74,9 @@ Floor Loop's call list is 16.2 points more accurate than the best rule (95% inte
 
 Limits, plainly:
 - The condensation rule is textbook physics (cargo sweats when it is colder than the dew point of the air around it; [Britannia P&I](https://britanniapandi.com/wp-content/uploads/2025/02/Britannia-Loss-Prevention-Insight-Essential-Guide-To-Understanding-Cargo-Ventilation.pdf), [TIS-GDV](https://www.tis-gdv.de/tis_e/containe/klima/klima-htm/)). The carton temperature uses a first-order lag with a 7-hour time constant for outer cartons, from a [measured pallet study](https://oa.upm.es/5314/2/INVE_MEM_2009_69910.pdf); [ASHRAE](https://www.ashrae.org/file%20library/technical%20resources/bookstore/cold-weather-shipping-acclimation-and-best-practices.pdf) gives 24 to 48 hours for acclimation. It has not been checked against real wet cartons.
-- The dataset has every arrival at 09:00 and route lengths that do not match transit times, so routes are straight lines from the supplier's city.
+- The damp-air thresholds (85% outdoors for 3 hours, 65% once warmed to 15 °C) are settings in [damp.py](src/python/floorloop/damp.py) and [config.py](src/python/floorloop/config.py), not measured for CrunchCo's stock.
+- The dataset has every arrival at 09:00 and route lengths that do not match transit times, so routes are straight lines from the supplier's city. 110 shipments are still *Shipped* in SCO; those whose ETA has passed are treated as *check receiving*, since the data can't tell a lost truck from a missed receipt.
+- Money is at purchase price per unit, averaged over CrunchCo's purchase order lines.
 - The backtest resamples cases, and an order can appear at more than one date, so the intervals are a little narrow. The 4 December replay has only 266 cases.
 
 ## Install
@@ -76,10 +89,11 @@ cd floor-loop
 docker compose up -d --build
 ```
 
-The build pulls `intersystems/supplychainorchestrator-community:2026.1-1.7.3`, downloads the contest CSVs from [isc-chlangle/sc-developer-contest-setup](https://github.com/isc-chlangle/sc-developer-contest-setup) at a pinned commit, loads them into SCO, builds the cubes, creates the KPIs, raises the Issues and adds Floor Loop to the production. It takes 5 to 15 minutes, most of it the image pull.
+The build pulls `intersystems/supplychainorchestrator-community:2026.1-1.7.3`, downloads the contest CSVs from [isc-chlangle/sc-developer-contest-setup](https://github.com/isc-chlangle/sc-developer-contest-setup) at a pinned commit, loads them into SCO, builds the cubes, creates the KPIs, raises the Issues, imports the BI dashboard and adds Floor Loop to the production. It takes 5 to 15 minutes, most of it the image pull.
 
 Then open:
 - Floor Loop: http://localhost:52773/floorloop/index.html
+- IRIS BI dashboard: http://localhost:52773/floorloop/bi.html
 - Phone page for one line: http://localhost:52773/floorloop/m.html#l=LINE_KEY (the QR codes open this)
 - Management Portal: http://localhost:52773/csp/sys/%25CSP.Portal.Home.zen?$NAMESPACE=SC (superuser / SYS)
 
@@ -87,18 +101,28 @@ IRIS Community Edition refuses to start on a machine with more than 20 CPU cores
 
 ### Install with IPM into an existing SCO
 
-IPM is not part of the SCO image; install it once ([instructions](https://github.com/intersystems/ipm#installing-ipm)) and enable it with `zpm "enable -map -globally"` in %SYS. Then:
+IPM is not part of the SCO image; install it once ([instructions](https://github.com/intersystems/ipm#installing-ipm)) and enable it with `zpm "enable -map -globally"` in %SYS. Then, from a clone:
 
 ```objectscript
 zn "SC"
-zpm "install floor-loop"
+zpm "load /path/to/floor-loop"
 ```
 
-or from a clone: `zpm "load /path/to/floor-loop"`. IPM installs the two Python packages from requirements.txt, copies the web and data files to `<mgr>/floorloop` and runs `FloorLoop.Setup`, which downloads the dataset once over HTTPS (about 40 s on a fresh SCO). To redo the setup any time: `do ##class(FloorLoop.Setup).Run()`.
+IPM installs the two Python packages from requirements.txt, copies the web and data files to `<mgr>/floorloop` and runs `FloorLoop.Setup`, which downloads the dataset once over HTTPS (about 40 s on a fresh SCO). To redo the setup any time: `do ##class(FloorLoop.Setup).Run()`.
+
+### Check the install
+
+In an IRIS terminal in the SC namespace (`docker compose exec iris iris session IRIS -U SC` for the Docker install):
+
+```objectscript
+do ##class(FloorLoop.Setup).Verify()
+```
+
+It prints one line per check and ends with `ALL OK`: the dataset in `SC_Data`, the stored weather, the seven cubes with their fact counts, the ten KPIs with their values, the open Issues per issue KPI (4, 1, 7, 62 and 24 on the contest data), the BI dashboard, the three production items and the four web applications.
 
 ### Weather
 
-The Weather Service has a **Live** setting. Off (the default) it loads the hourly weather snapshot taken on the dataset's day, so every install sees the same Monday. On, it calls Open-Meteo (free, no key) and falls back to the snapshot if the call fails.
+The Weather Feed has a **Live** setting. Off (the default) it loads the hourly Open-Meteo data bundled in [data/weather](data/weather) (fetched 11 Dec 2026 01:44 UTC: observed hours up to then, forecast after), so every install sees the same Monday. On, it calls Open-Meteo every hour (free, no key) and falls back to the bundled data if the call fails.
 
 ## REST API
 
@@ -108,11 +132,15 @@ Base path `/api/floorloop`, JSON unless noted.
 |---|---|---|
 | GET | `/fefo/:item?days=21` | Next-expiring shippable lot for an item, and the lots skipped. The item can be its id (`PART003`, `part 3`), its name as people say it (`butter cookies`) or its GTIN; `days` takes `21`, `21d` or `3 weeks`. Two matching items get a *did you mean* |
 | GET | `/lot/:code` or `/lot?code=` | Ship / don't ship for one lot, and the lot to take instead. Reads the code as the floor types or scans it: `LOT 6af9dd79`, `#eddf1318`, a pasted GS1 link, `(01)…(10)…` or a raw scanner string. A typo gets a *did you mean*; a GTIN that doesn't match the lot gets a warning |
-| GET | `/lines` | Monday's list |
-| POST | `/lines/:key/done` | Marks a line done and closes its SCO Issues |
-| GET | `/dashboard` | All eight KPI values |
-| GET | `/kpi/:name` | One KPI, by its name or in words (`trucks to hold`) |
-| GET | `/sheet.pdf` | The floor sheet (PDF) |
+| GET | `/lines` | The list, open and done lines, with the money at stake and SCO's record of each |
+| GET | `/lines/:key` | One line |
+| POST | `/lines/:key/done` | Body `{"note": "...", "by": "..."}` (both optional). Closes the line's SCO Issues with the note |
+| GET | `/issues`, `/issues?line=KEY`, `/issues/:uid` | The Floor Loop Issues as SCO stores them in `SC_Data.Issue` |
+| GET | `/weather` | The DC's hourly weather for the next 5 days, the same air indoors, and the damp spell |
+| GET | `/dashboard` | All ten KPI values |
+| GET | `/kpi/:name` | One KPI, by its name or in words (`suppliers to call`) |
+| GET | `/dashboard.pdf?name=`, `/dashboard.json?name=` | Any IRIS BI dashboard printed as a PDF (default `FloorLoop/Sam.dashboard`) |
+| GET | `/sheet.pdf` | The floor sheet: the open lines with a QR code each (PDF) |
 | GET | `/labels.pdf` | Lot labels with GS1 Digital Link QR codes (PDF) |
 | GET | `/qr?d=TEXT` | QR code (SVG) |
 | POST | `/reset` | Demo reset: forgets floor actions and re-raises the Issues |
@@ -123,22 +151,22 @@ Base path `/api/floorloop`, JSON unless noted.
 
 ## Bonus table
 
-| Bonus | Added | Proof |
+| Bonus Title | Proof | Added |
 |---|---|---|
-| Build Your Own Dataset | + | [data/weather/route-hourly.json](data/weather/route-hourly.json): 27,950 hourly readings (temperature, humidity, dew point) for the warehouse, the 6 supplier cities and 18 points along their routes, from Open-Meteo, loaded into `FloorLoop_Data.WeatherHour` and used for every truck line |
-| Embedded Python | + | [src/python/floorloop](src/python/floorloop) and `[ Language = python ]` methods in [Setup.cls](src/cls/FloorLoop/Setup.cls) and [REST.cls](src/cls/FloorLoop/REST.cls) |
-| Docker | + | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) |
-| IPM package | + | [module.xml](module.xml) |
-| Online Demo | + | https://hk-holiday-rush-supply-ch.fly.dev |
-| Implement a Community Idea | + | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/sheet.pdf` prints the IRIS BI KPI values and the list as a PDF made inside IRIS ([pdf.py](src/python/floorloop/pdf.py)) |
+| Build Your Own Dataset | [data/weather/route-hourly.json](data/weather/route-hourly.json): 27,950 hourly readings (temperature, humidity, dew point) for the DC, the 6 supplier cities and 18 points along their routes, from Open-Meteo, loaded into `FloorLoop_Data.WeatherHour`; it drives the damp-air and truck lines | + |
+| Embedded Python | [src/python/floorloop](src/python/floorloop) and `[ Language = python ]` methods in [Setup.cls](src/cls/FloorLoop/Setup.cls) and [REST.cls](src/cls/FloorLoop/REST.cls) | + |
+| Docker | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) | + |
+| IPM package | [module.xml](module.xml); check with `do ##class(FloorLoop.Setup).Verify()` | + |
+| Online Demo | https://hk-holiday-rush-supply-ch.fly.dev | + |
+| Implement a Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/dashboard.pdf` prints any IRIS BI dashboard ([above](#community-idea-pdf-reports-for-iris-bi)) | + |
 
 ## Project layout
 
 ```
-src/cls/FloorLoop/     ObjectScript: REST API, FEFO, GS1, cubes, setup, production items
-src/python/floorloop/  Embedded Python: loader, weather, condensation, promise odds, list, PDF
-data/                  KPI definitions and the weather snapshot
-web/                   The page and the phone page (static, served by IRIS)
+src/cls/FloorLoop/     ObjectScript: REST API, FEFO, GS1, cubes, BI dashboard and PDF, setup, production items
+src/python/floorloop/  Embedded Python: loader, weather, condensation, damp air, suppliers, promise odds, money, list, PDF
+data/                  KPI definitions and the weather data
+web/                   The page, the phone page and the BI page (static, served by IRIS)
 analysis/              Backtest and the script that writes numbers.json
 fly/                   How the online demo runs on one small Fly.io machine
 ```

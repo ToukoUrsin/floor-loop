@@ -28,6 +28,58 @@
   }
  },
  {
+  "name": "FloorLoopSuppliersToCall",
+  "label": "Suppliers to call",
+  "description": "Floor Loop: late trucks carry stock the DC needs; call the supplier for a firm date or switch to the backup",
+  "type": "DeepSee",
+  "baseObject": "Supplier",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 3,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopSupplierCall",
+   "valueType": "raw",
+   "kpiConditions": [
+    "[Call].[H1].[Call].&[Call]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "supplier",
+     "label": "Supplier",
+     "cubeDimension": "[Supplier].[H1].[Supplier]"
+    }
+   ]
+  }
+ },
+ {
+  "name": "FloorLoopDampAir",
+  "label": "Damp air at the warehouse",
+  "description": "Floor Loop: 3 or more hours at 85% RH or more ahead and the air stays damp indoors; keep dock doors shut",
+  "type": "DeepSee",
+  "baseObject": "Location",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 1,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopSite",
+   "valueType": "raw",
+   "kpiConditions": [
+    "[Damp].[H1].[Damp].&[Damp]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "site",
+     "label": "Site",
+     "cubeDimension": "[Site].[H1].[Site]"
+    }
+   ]
+  }
+ },
+ {
   "name": "FloorLoopTrucksToHold",
   "label": "Inbound trucks that will sweat",
   "description": "Floor Loop: cartons on this truck will be colder than the dock dew point; keep the load wrapped",

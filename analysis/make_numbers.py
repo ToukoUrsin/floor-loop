@@ -34,6 +34,14 @@ numbers = {
                 "unshipped": {"hit": pct(pt["rule_unshipped"]["miss_prec_top20pct"])},
                 "gain": {"points": round(pct(pt["mc"]["miss_prec_top20pct"]) - pct(pt["rule_slack"]["miss_prec_top20pct"]), 1),
                          "ci": [pct(x) for x in ci["diff_mc_minus_rule_slack|miss_prec_top20pct"]]}},
+    "suppliers": {"withLateDeliveries": st["suppliersLate"], "toCall": st["suppliersToCall"], "lateTrucksAhead": st["lateTrucks"],
+                  "lateShare": {x["label"]: x["value"] for x in dash["FloorLoopSupplierLate"]["values"]},
+                  "pooledLate": round(100 * sum(x["details"]["rawValue"] for x in dash["FloorLoopSupplierLate"]["values"]) /
+                                      sum(x["details"]["baseValue"] for x in dash["FloorLoopSupplierLate"]["values"])),
+                  "lines": [{"title": l["title"], "atStake": l["atStake"]} for l in lines if l["kind"] == "supplier"]},
+    "damp": dict(st["dampSpell"] or {}, weatherSource=st["weatherSource"],
+                 lines=[{"title": l["title"], "atStake": l["atStake"]} for l in lines if l["kind"] == "damp"]),
+    "atStake": {k: round(sum(l["atStake"] or 0 for l in lines if l["kind"] == k)) for k in ("supplier", "store", "lot", "damp", "truck")},
     "kpis": {k: v["values"] for k, v in dash.items() if isinstance(v, dict) and "values" in v},
     "issuesOpen": st["openIssues"],
     "listLines": len(lines),
@@ -41,9 +49,10 @@ numbers = {
 for p in (os.path.join(ROOT, "numbers.json"), os.path.join(ROOT, "web", "numbers.json")):
     json.dump(numbers, open(p, "w"), indent=1)
 
-snap = {"at": numbers["asOf"], "dashboard": dash, "lines": lines, "lots": {}}
+snap = {"at": numbers["asOf"], "dashboard": dash, "lines": lines, "weather": get("/weather"), "lots": {}}
 for code in st["lotCodes"]:
     snap["lots"][code] = get("/lot/" + code)
 json.dump(snap, open(os.path.join(ROOT, "web", "snapshot.json"), "w"))
-print(json.dumps({k: numbers[k] for k in ("sweat", "lots", "listLines")}))
+print(json.dumps({k: numbers[k] for k in ("sweat", "lots", "listLines", "suppliers", "damp", "atStake")}))
+if any(l.get("done") for l in lines): print("WARNING: some lines are done; POST /reset first so the snapshot shows the full list")
 print("promise", numbers["promise"]["with"], numbers["promise"]["without"], numbers["promise"]["gain"])

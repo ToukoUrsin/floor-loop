@@ -4,6 +4,8 @@ Class FloorLoop.Interop.RaiseIssues Extends Ens.Request
 /// counts by verdict, e.g. {"HOLD":3,"WATCH":5,"OK":102}
 Property trucks As %String(MAXLEN = 400);
 Property promises As %String(MAXLEN = 400);
+Property damp As %String(MAXLEN = 1000);
+Property suppliers As %String(MAXLEN = 1000);
 Storage Default
 {
 <Type>%Storage.Persistent</Type>

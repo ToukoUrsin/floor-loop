@@ -3,72 +3,95 @@ const API = "/api/floorloop";
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const fmtD = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00Z"); return isNaN(d) ? String(s ?? "") : d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", year: d.getUTCFullYear() !== 2026 ? "numeric" : undefined, timeZone: "UTC"}); };
+const fmtT = s => { const d = new Date(String(s).replace(" ", "T").slice(0, 16) + ":00Z"); return isNaN(d) ? String(s ?? "") : d.toLocaleString("en-GB", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC"}); };
 const fmtN = n => Number(n).toLocaleString("en-US");
-const KIND = {truck: "Truck", lot: "Lots", store: "Call"};
-let live = false, snap = null, lines = [], filter = "all", showAll = false, done = new Set();
+const usd = n => "USD " + Math.round(n || 0).toLocaleString("en-US");
+const pl = (n, a, b) => `${fmtN(n)} ${n === 1 ? a : (b || a + "s")}`;
+const KIND = {supplier: "Call supplier", store: "Call store", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
+const STAKE = {supplier: "late cargo at purchase price, plus the store orders waiting for a part the DC is short of",
+  store: "value of the store orders", lot: "stock at purchase price", damp: "stock arriving during the damp spell, at purchase price", truck: "cargo at purchase price"};
+let live = false, snap = null, lines = [], filter = "all", reopenMin = 0;
 
-async function get(path, ms = 4000) {
+async function get(path, ms = 6000) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
-  try { const r = await fetch(path, {signal: c.signal, cache: "no-store"}); if (!r.ok) throw new Error(r.status); return await r.json(); }
+  try { const r = await fetch(path, {signal: c.signal, cache: "no-store"}); if (r.status >= 500) throw new Error(r.status); return await r.json(); }
   finally { clearTimeout(t); }
 }
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 2600); }
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.remove("on"), 3200); }
 function setStatus(kind, text) { const s = $("#status"); s.className = "status " + kind; s.querySelector("span").textContent = text; }
 
 function kv(d, name) { const k = d[name]; return k && k.values && k.values.length ? k.values : []; }
-function one(d, name) { const v = kv(d, name); return v.length ? v[0].value : null; }
+function one(d, name) { const v = kv(d, name); return v.length ? v[0].value : 0; }
 function pooled(d, name) { const v = kv(d, name); let r = 0, b = 0; v.forEach(x => { r += x.details?.rawValue || 0; b += x.details?.baseValue || 0; }); return b ? Math.round(100 * r / b) : null; }
 
+function headline() {
+  const open = k => lines.filter(l => l.kind === k && !l.done);
+  const s = open("supplier").length, st = open("store").length, lo = open("lot").length, tr = open("truck").length, dm = open("damp")[0];
+  const today = [s && `call ${pl(s, "supplier")}`, st && `${s ? "" : "call "}${pl(st, "store")}`].filter(Boolean).join(" and ");
+  const parts = [today, lo && `pull lots of ${pl(lo, "item")}`].filter(Boolean);
+  const mon = [dm && "damp air", tr && `keep ${pl(tr, "truck")} wrapped`].filter(Boolean);
+  $("#headline").innerHTML = (parts.length ? `Today: ${esc(parts.join(", "))}.` : "Today: nothing left to do.") + (mon.length ? ` <span class="n">Monday: ${esc(mon.join(", "))}.</span>` : "");
+}
+
 function render(d) {
-  const trucks = one(d, "FloorLoopTrucksToHold"), lots = one(d, "FloorLoopLotsToPull"), risk = one(d, "FloorLoopPromisesAtRisk");
-  const stores = lines.filter(l => l.kind === "store" && !done.has(l.key)).length;
-  const p = (n, a, b) => n === 1 ? a : b;
-  $("#headline").innerHTML = `Monday: <span class="n">${trucks}</span> ${p(trucks, "truck", "trucks")} will sweat, ${lots} ${p(lots, "lot", "lots")} must not ship, ${stores} ${p(stores, "store needs", "stores need")} a call.`;
+  const damp = lines.find(l => l.kind === "damp");
+  const rh = one(d, "FloorLoopRHAlarmTrucks"), stores = new Set(lines.filter(l => l.kind === "store").map(l => l.key)).size;
   const tiles = [
-    ["FloorLoopTrucksToHold", trucks, "trucks to keep wrapped on arrival", true],
-    ["FloorLoopLotsToPull", lots, "lots that must not ship", true],
-    ["FloorLoopPromisesAtRisk", risk, "store orders likely to miss the date", true],
-    ["FloorLoopLateOrders", one(d, "FloorLoopLateOrders"), "orders already past the date", false],
-    ["FloorLoopExpiringPct", pooled(d, "FloorLoopExpiringPct") + "%", "of stock can't ship (under 21 days)", false],
-    ["FloorLoopRHAlarmTrucks", one(d, "FloorLoopRHAlarmTrucks"), "trucks a humidity > 80% rule would flag", false],
+    ["FloorLoopSuppliersToCall", one(d, "FloorLoopSuppliersToCall"), "suppliers to call: their late trucks carry stock the DC needs", true],
+    ["FloorLoopSupplierLate", pooled(d, "FloorLoopSupplierLate") + "%", "of supplier deliveries arrived after the agreed date", false],
+    ["FloorLoopPromisesAtRisk", one(d, "FloorLoopPromisesAtRisk"), `store orders likely to miss the date (at ${pl(stores, "store")})`, true],
+    ["FloorLoopLateOrders", one(d, "FloorLoopLateOrders"), "store orders already past the date", false],
+    ["FloorLoopLotsToPull", one(d, "FloorLoopLotsToPull"), "lots that must not ship", true],
+    ["FloorLoopExpiringPct", pooled(d, "FloorLoopExpiringPct") + "%", "of stock can't ship (under 21 days of shelf life)", false],
+    ["FloorLoopDampAir", damp ? damp.facts.hours + " h" : "0 h", damp ? `of damp air ahead from ${fmtT(damp.facts.from)}` : "no damp spell ahead", !!(damp && !damp.done)],
+    ["FloorLoopTrucksToHold", one(d, "FloorLoopTrucksToHold"), `trucks to keep wrapped; a plain RH > 80% rule flags ${rh}`, true],
   ];
-  $("#kpis").innerHTML = tiles.map(([k, v, l, hot]) => `<div class="kpi${hot ? " hot" : ""}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="k">${k.replace("FloorLoop", "FloorLoop<wbr>")}</div></div>`).join("");
-  bars("#suppliers", kv(d, "FloorLoopSupplierLate").map(x => [x.label, x.value, `${x.details.rawValue} of ${x.details.baseValue}`]), 60, [35, 40], 40);
-  bars("#expiring", kv(d, "FloorLoopExpiringPct").filter(x => x.details.baseValue > 0).sort((a, b) => b.value - a.value).map(x => [x.label, x.value, `${x.details.rawValue.toLocaleString("en-US")} units`]), 100, [], 75);
+  $("#kpis").innerHTML = tiles.map(([k, v, l, hot]) => `<div class="kpi${hot && v && v !== "0 h" ? " hot" : ""}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="k">${k.replace("FloorLoop", "FloorLoop<wbr>")}</div></div>`).join("");
+  bars("#suppliers", kv(d, "FloorLoopSupplierLate").slice().sort((a, b) => b.value - a.value).map(x => [x.label, x.value, `${x.details.rawValue} of ${x.details.baseValue} deliveries late`]), 60, [35, 40]);
+  bars("#expiring", kv(d, "FloorLoopExpiringPct").filter(x => x.details.baseValue > 0).sort((a, b) => b.value - a.value).map(x => [x.label, x.value, `${x.details.rawValue.toLocaleString("en-US")} of ${x.details.baseValue.toLocaleString("en-US")} units`]), 100, [], 75);
   const rev = kv(d, "FloorLoopRevenue").slice().sort((a, b) => b.value - a.value);
   bars("#revenue", rev.map(x => [x.label, x.value, ""]), Math.max(1, ...rev.map(x => x.value)), [], Infinity, v => "$" + Math.round(v).toLocaleString("en-US"));
 }
+// ticks = [watch, warning]: a bar past watch is marked "watch", past warning "warning" (text + colour, never colour alone)
 function bars(sel, rows, max, ticks, warn, fmt = v => v + "%") {
-  $(sel).innerHTML = rows.map(([lab, v, title]) => `<div class="bar${v >= warn ? " warn" : ""}" title="${esc(title)}"><span class="lab">${esc(lab)}</span><span class="val">${fmt(v)}</span><span class="track"><span class="fill" style="width:${Math.min(100, 100 * v / max)}%"></span>${ticks.map(t => `<span class="tick" style="left:${100 * t / max}%"></span>`).join("")}</span></div>`).join("")
-    + (ticks.length ? `<div class="legend"><i></i> thresholds set on the SCO KPI</div>` : "");
+  $(sel).innerHTML = rows.map(([lab, v, title]) => {
+    const state = ticks.length ? (v >= ticks[1] ? "warning" : v >= ticks[0] ? "watch" : "") : (v >= (warn ?? Infinity) ? "warning" : "");
+    return `<div class="bar ${state}" title="${esc(title)}"><span class="lab">${esc(lab)}${ticks.length && state ? ` <em>${state}</em>` : ""}</span><span class="val">${fmt(v)}</span><span class="track"><span class="fill" style="width:${Math.min(100, 100 * v / max)}%"></span>${ticks.map(t => `<span class="tick" style="left:${100 * t / max}%"></span>`).join("")}</span></div>`;
+  }).join("") + (ticks.length ? `<div class="legend"><i></i> watch and warning thresholds set on the SCO KPI</div>` : "");
 }
 
+function lineHTML(l) {
+  const sco = l.sco || {};
+  const doneRow = `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(fmtT(l.doneAt)) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a></div>`;
+  const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)"${live ? "" : " disabled"}><button class="btn" data-done="${l.key}"${live ? "" : " disabled"}>Done</button><button class="btn ghost" data-qr="${l.key}"${live ? "" : " disabled"}>QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
+  return `<li class="${l.kind}${l.done ? " done" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
+    <div class="hd"><span class="kind">${KIND[l.kind]}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
+    <div class="t">${esc(l.title)}</div><div class="d">${esc(l.detail)}</div>${l.done ? doneRow : openRow}</li>`;
+}
 function renderLines() {
-  const shown = lines.filter(l => filter === "all" || l.kind === filter);
-  const list = showAll || filter !== "all" ? shown : shown.slice(0, 9);
-  $("#lines").innerHTML = list.map(l => `<li class="${l.kind}${done.has(l.key) ? " done" : ""}" data-k="${l.key}">
-    <span class="no">${l.n}</span><div class="kind">${KIND[l.kind]}</div><div class="t">${esc(l.title)}</div><div class="d">${esc(l.detail)}</div>
-    <div class="row">${done.has(l.key) ? `<span class="okmark">\u2713 Done. SCO Issue closed</span>` : `<button class="btn" data-done="${l.key}"${live ? "" : " disabled"}>Done</button><button class="btn ghost" data-qr="${l.key}"${live ? "" : " disabled"}>Show QR</button>`}</div></li>`).join("")
-    + (list.length < shown.length ? `<li style="padding:0"><button class="more" id="more">Show all ${shown.length} lines</button></li>` : "");
+  const keep = l => filter === "all" || (filter === "done" ? l.done : filter === "monday" ? l.when === "monday" : l.kind === filter);
+  const sec = (when, title, sub) => { const ls = lines.filter(l => l.when === when && keep(l)); return ls.length ? `<h3 class="sec">${title}<span>${sub}</span></h3><ol class="lines">${ls.map(lineHTML).join("")}</ol>` : ""; };
+  const html = sec("today", "Today, Friday 11 Dec", "calls and floor work before the weekend") + sec("monday", "Monday 14 Dec", "damp air and the trucks it meets");
+  $("#lines").innerHTML = html || `<p class="empty">Nothing here.</p>`;
+  headline();
 }
 
 $("#lines").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
-  if (b.id === "more") { showAll = true; renderLines(); return; }
   if (b.dataset.qr) {
     const li = b.closest("li"), l = lines.find(x => x.key === b.dataset.qr), q = li.querySelector(".qr");
-    if (q) { q.remove(); b.textContent = "Show QR"; return; }
-    li.insertAdjacentHTML("beforeend", `<div class="qr"><img alt="QR code for this line" src="${API}/qr?d=${encodeURIComponent(l.url)}"><span>Scan with a phone camera to open this line and mark it done there.</span></div>`);
+    if (q) { q.remove(); b.textContent = "QR"; return; }
+    li.insertAdjacentHTML("beforeend", `<div class="qr"><img alt="QR code for line ${l.n}" src="${API}/qr?d=${encodeURIComponent(l.url)}"><span>Scan with a phone camera to open line ${l.n} and mark it done there.</span></div>`);
     b.textContent = "Hide QR"; return;
   }
   if (b.dataset.done) {
-    const key = b.dataset.done; b.disabled = true; b.textContent = "Closing\u2026";
+    const key = b.dataset.done, note = b.closest("li").querySelector("input.note")?.value || "";
+    b.disabled = true; b.textContent = "Closing\u2026";
     try {
-      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web"})});
+      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
-      if (j.already) { done.add(key); renderLines(); toast(j.message); render(await get(API + "/dashboard")); return; }
-      done.add(key); renderLines(); toast(`Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"}: ${j.note}`);
-      render(await get(API + "/dashboard"));
+      toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${j.note}${note ? ". " + note : ""}.`);
+      await loadLive();
     } catch (err) { b.disabled = false; b.textContent = "Done"; toast("Couldn't close it: " + err.message + ". Try again."); }
   }
 });
@@ -76,26 +99,73 @@ document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click
   filter = b.dataset.f; document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderLines();
 }));
 
-// Snapshot mode only (server asleep): the live server reads the same forms, and more, in floorloop/resolve.py.
+// ---- humidity chart: one axis (% RH), two lines named at their ends, the 85% rule, the damp spell shaded
+function chart(w) {
+  const el = $("#wx"); if (!w || !w.hours || !w.hours.length) { el.innerHTML = '<p class="note">No weather stored yet.</p>'; return; }
+  const W = 400, H = 210, L = 30, R = 84, T = 14, B = 26, h = w.hours;
+  const t0 = Date.parse(h[0].t.replace(" ", "T") + ":00Z"), t1 = Date.parse(h[h.length - 1].t.replace(" ", "T") + ":00Z");
+  const x = t => L + (W - L - R) * (Date.parse(t.replace(" ", "T").slice(0, 16) + ":00Z") - t0) / (t1 - t0), y = v => T + (H - T - B) * (1 - v / 100);
+  const path = k => h.map((p, i) => (i ? "L" : "M") + x(p.t).toFixed(1) + "," + y(p[k]).toFixed(1)).join("");
+  const sp = w.spell && w.spell.damp ? w.spell : null;
+  const days = h.filter(p => p.t.endsWith("00:00"));
+  const last = h[h.length - 1];
+  let ya = y(last.rh), yb = y(last.indoorRH); if (Math.abs(ya - yb) < 14) { if (ya < yb) yb = ya + 14; else ya = yb + 14; }
+  const mon = h.find(p => p.t.startsWith(sp ? String(sp.spellFrom).slice(0, 10) : "x") && p.t.endsWith("09:00"));
+  el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Relative humidity at the Harrisburg DC, hourly, ${esc(fmtT(h[0].t))} to ${esc(fmtT(last.t))}">
+    ${sp ? `<rect x="${x(String(sp.spellFrom))}" y="${T}" width="${Math.max(2, x(String(sp.spellTo)) - x(String(sp.spellFrom)))}" height="${H - T - B}" class="band"/><text x="${(x(String(sp.spellFrom)) + x(String(sp.spellTo))) / 2}" y="${T - 4}" class="bl" text-anchor="middle">damp spell</text>` : ""}
+    ${[0, 50].map(v => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="grid"/><text x="${L - 6}" y="${y(v) + 4}" class="ax" text-anchor="end">${v}%</text>`).join("")}
+    <line x1="${L}" x2="${W - R}" y1="${y(w.rhHigh)}" y2="${y(w.rhHigh)}" class="rule"/><text x="${L - 6}" y="${y(w.rhHigh) + 4}" class="ax" text-anchor="end">${w.rhHigh}%</text>
+    ${days.map(p => `<line x1="${x(p.t)}" x2="${x(p.t)}" y1="${H - B}" y2="${H - B + 4}" class="grid"/><text x="${x(p.t) + 3}" y="${H - 8}" class="ax">${esc(fmtD(p.t).replace(/ Dec$/, ""))}</text>`).join("")}
+    ${mon ? `<line x1="${x(mon.t)}" x2="${x(mon.t)}" y1="${T}" y2="${H - B}" class="mark"/>` : ""}
+    <path d="${path("rh")}" class="out"/><path d="${path("indoorRH")}" class="in"/>
+    <text x="${W - R + 5}" y="${ya + 4}" class="lab">outdoors</text><text x="${W - R + 5}" y="${yb + 4}" class="lab">indoors, ${w.indoorC}\u00b0C</text>
+    <line class="xh" x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/><rect class="hit" x="${L}" y="${T}" width="${W - L - R}" height="${H - T - B}"/>
+  </svg><div class="tip" hidden></div>
+  <div class="legend2"><span><i class="out"></i>outdoors</span><span><i class="in"></i>the same air indoors at ${w.indoorC}\u00b0C</span><span><i class="rl"></i>${w.rhHigh}% RH rule</span>${mon ? '<span><i class="mk"></i>Monday 09:00 trucks</span>' : ""}</div>
+  <details><summary>As a table</summary><table><thead><tr><th>Hour</th><th>Outdoor RH</th><th>Dew point</th><th>Indoor RH</th></tr></thead><tbody>${h.filter((p, i) => i % 6 === 0).map(p => `<tr><td>${esc(fmtT(p.t))}</td><td>${p.rh}%</td><td>${p.dewC}\u00b0C</td><td>${p.indoorRH}%</td></tr>`).join("")}</tbody></table></details>`;
+  $("#wx-sub").textContent = (sp ? `Damp from ${fmtT(sp.spellFrom)} to ${fmtT(sp.spellTo)}: ${sp.hours} h at ${w.rhHigh}% RH or more, dew point up to ${sp.maxDewC}\u00b0C, so the air is still ${sp.indoorRH}% RH indoors. ` : "No damp spell ahead. ")
+    + `Source: ${w.source && w.source.startsWith("bundled") ? "Open-Meteo hourly data bundled with Floor Loop (" + w.source.replace(/^bundled snapshot \(|\)$/g, "").replace("T", " ").replace("Z", " UTC") + "), so every install sees the same Monday; the Weather Feed's Live setting fetches it fresh every hour" : "Open-Meteo, fetched by the Weather Feed in SCO's production"}.`;
+  const svg = el.querySelector("svg"), tip = el.querySelector(".tip"), xh = el.querySelector(".xh");
+  const move = ev => {
+    const r = svg.getBoundingClientRect(), px = (ev.clientX - r.left) * W / r.width;
+    const p = h.reduce((a, b) => Math.abs(x(b.t) - px) < Math.abs(x(a.t) - px) ? b : a);
+    xh.setAttribute("x1", x(p.t)); xh.setAttribute("x2", x(p.t)); xh.style.display = "";
+    tip.hidden = false; tip.innerHTML = `<b>${esc(fmtT(p.t))}</b><br>Outdoors ${p.rh}% RH, ${p.tempC}\u00b0C, dew point ${p.dewC}\u00b0C<br>Indoors at ${w.indoorC}\u00b0C: ${p.indoorRH}% RH`;
+    tip.style.left = Math.min(r.width - 190, Math.max(0, (ev.clientX - r.left) - 95)) + "px";
+  };
+  svg.addEventListener("pointermove", move); svg.addEventListener("pointerleave", () => { tip.hidden = true; xh.style.display = "none"; });
+}
+
+// ---- lot check. Snapshot mode only (server asleep): the live server reads the same forms, and more, in floorloop/resolve.py.
 function cleanLot(s) {
   s = s.trim(); const m = s.match(/\/10\/([^/?#\s]+)/) || s.match(/\(10\)\s*([^\s()]+)/); if (m) s = m[1];
   return s.toLowerCase().replace(/^(lot|batch)\s*(no\.?|number|#)?\s*[:#.\-]?\s*/, "").replace(/^[#:]+/, "").replace(/[\s\-_.]/g, "").slice(0, 8);
 }
+async function fetchJ(url) {
+  const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
+  try { const r = await fetch(url, {signal: c.signal, cache: "no-store"}); if (r.status >= 500) throw new Error(r.status); return await r.json(); }
+  finally { clearTimeout(t); }
+}
 async function checkLot(raw) {
   raw = raw.trim(); const v = $("#verdict");
-  if (!raw) { v.className = "verdict on no"; v.innerHTML = "<p>Type the lot code: the 8 characters after LOT on the label, e.g. 1c9129bd.</p>"; return; }
+  if (!raw) { v.className = "verdict on no"; v.innerHTML = "<p>Type the lot code: the 8 characters after LOT on the label, e.g. 1c9129bd. Or an item, e.g. candy canes.</p>"; return; }
   v.className = "verdict on"; v.innerHTML = '<div class="skel">Checking\u2026</div>';
   let j;
   try {
-    if (live) {
-      const c = new AbortController(), t = setTimeout(() => c.abort(), 8000);
-      try { const r = await fetch(`${API}/lot?code=${encodeURIComponent(raw)}`, {signal: c.signal, cache: "no-store"}); if (r.status >= 500) throw new Error(r.status); j = await r.json(); }
-      finally { clearTimeout(t); }
-    } else {
-      const c = cleanLot(raw);
-      j = snap.lots[c] || {found: false, message: `No lot ${c} in the 09:00 snapshot. Check the 8 characters after LOT on the label.`};
-    }
+    if (live) j = await fetchJ(`${API}/lot?code=${encodeURIComponent(raw)}`);
+    else { const c = cleanLot(raw); j = snap.lots[c] || {found: false, message: `No lot ${c} in the 09:00 snapshot. Check the 8 characters after LOT on the label.`}; }
   } catch { v.className = "verdict on no"; v.innerHTML = "<p>The server didn't answer. Try again in a few seconds.</p>"; return; }
+  if (!j.found && j.isItem && live) {
+    try {
+      const f = await fetchJ(`${API}/fefo/${encodeURIComponent(raw)}`);
+      if (f.lot) {
+        v.className = "verdict on yes";
+        v.innerHTML = `<div class="big">Ship lot ${esc(f.lot.lot)}</div><p><b>${esc(f.itemName || f.readAs || raw)}</b>: the lot that expires next and can still ship. Expires ${esc(fmtD(f.lot.expires))}, ${fmtN(f.lot.quantity)} units.</p>${(f.skipped || []).length ? `<p>Skip ${f.skipped.length === 1 ? "lot" : "lots"} ${esc(f.skipped.slice(0, 6).map(s => s.lot || s).join(", "))}${f.skipped.length > 6 ? ` and ${f.skipped.length - 6} more` : ""}: expired or under ${f.windowDays} days of shelf life.</p>` : ""}`;
+        return;
+      }
+      if (f.message) { v.className = "verdict on no"; v.innerHTML = `<div class="big">Nothing can ship</div><p>${esc(f.message)}</p>`; return; }
+    } catch {}
+  }
   if (!j.found) {
     const dym = (j.didYouMean || []).filter(x => typeof x === "string");
     v.className = "verdict on no";
@@ -103,29 +173,32 @@ async function checkLot(raw) {
     return;
   }
   const ship = j.verdict === "SHIP";
+  const how = j.how === "prefix" ? `<p class="warn"><b>Matched by its first characters: check that the label says LOT ${esc(j.lot)} before you act on this.</b></p>`
+            : j.readAs && j.readAs !== j.lot ? `<p>Read \u201c${esc(raw.slice(0, 60))}\u201d as lot ${esc(j.lot)}.</p>` : "";
   v.className = "verdict on " + (ship ? "yes" : "no");
-  v.innerHTML = `<div class="big">${ship ? "Ship it" : "Don't ship"}</div>
+  v.innerHTML = `<div class="big">${ship ? "Ship it" : "Don't ship"}</div>${how}
     ${j.warning ? `<p class="warn"><b>${esc(j.warning)}</b></p>` : ""}
-    <p><b>${esc(j.itemName)}</b>, lot ${esc(j.lot)}${j.readAs && j.readAs !== j.lot ? ` (read from \u201c${esc(raw.slice(0, 60))}\u201d)` : ""}: expires ${esc(fmtD(j.expires))}, ${j.daysLeft <= 0 ? "already expired" : j.daysLeft + " days left"}.</p>
+    <p><b>${esc(j.itemName)}</b>, lot ${esc(j.lot)}: expires ${esc(fmtD(j.expires))}, ${j.daysLeft <= 0 ? "already expired" : pl(j.daysLeft, "day") + " left"}.</p>
     ${ship ? (j.isFefoPick ? "<p>This is the oldest lot that can still ship.</p>" : `<p>Fine to ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner and should go first.</p>`)
            : (j.takeInstead ? `<p>Take lot <b>${esc(j.takeInstead.lot)}</b> instead (expires ${esc(fmtD(j.takeInstead.expires))}, ${fmtN(j.takeInstead.quantity)} units).</p>` : "<p>No lot of this item can ship.</p>")}`;
 }
 $("#verdict").addEventListener("click", e => { const c = e.target.dataset?.c; if (c) { $("#lot").value = c; checkLot(c); } });
 $("#lotform").addEventListener("submit", e => { e.preventDefault(); checkLot($("#lot").value); });
-$("#chips").innerHTML = ["6af9dd79", "1c9129bd", "b271d9a8"].map(c => `<button type="button" data-c="${c}">${c}</button>`).join("");
+$("#chips").innerHTML = ["6af9dd79", "1c9129bd", "candy canes"].map(c => `<button type="button" data-c="${c}">${c}</button>`).join("");
 $("#chips").addEventListener("click", e => { const c = e.target.dataset.c; if (c) { $("#lot").value = c; checkLot(c); } });
 
 $("#reset").addEventListener("click", async () => {
   if (!live) return toast("The server is still waking up.");
+  if (!confirm("Reopen every line? Everything marked done goes back on the list and SCO raises its Issues again.")) return;
   $("#reset").disabled = true;
-  try { await fetch(API + "/reset", {method: "POST"}); done.clear(); await loadLive(); toast("Demo reset: every line is open again."); }
-  catch { toast("Reset failed. Try again."); } finally { $("#reset").disabled = false; }
+  try { const r = await fetch(API + "/reset", {method: "POST"}); if (!r.ok) throw new Error(r.status); await loadLive(); toast("Every line is open again."); }
+  catch { toast("That didn't work. Try again."); } finally { $("#reset").disabled = false; }
 });
 
 async function proof() {
   try {
     const n = await get("numbers.json", 3000), p = n.promise, s = n.sweat;
-    $("#proof").innerHTML = `<table><thead><tr><th>Call list: the ${p.callShare}% of orders with the lowest odds</th><th style="text-align:right">really missed</th></tr></thead><tbody>
+    $("#proof").innerHTML = `<table><thead><tr><th>Store calls: the ${p.callShare}% of orders with the lowest odds</th><th style="text-align:right">really missed</th></tr></thead><tbody>
       <tr class="us"><td>Floor Loop odds (simulated from past slips and transit times in SCO)</td><td class="n">${p.with.hit}%</td></tr>
       <tr><td>Best date-only rule (days of slack)</td><td class="n">${p.without.hit}%</td></tr>
       <tr><td>Already overdue</td><td class="n">${p.overdue.hit}%</td></tr></tbody></table>
@@ -134,15 +207,16 @@ async function proof() {
 }
 
 async function loadLive() {
-  const [d, l] = await Promise.all([get(API + "/dashboard", 5000), get(API + "/lines", 5000)]);
-  lines = l.lines; live = true; render(d); renderLines();
+  const [d, l, w] = await Promise.all([get(API + "/dashboard"), get(API + "/lines"), get(API + "/weather").catch(() => null)]);
+  lines = l.lines; reopenMin = l.reopenMinutes || 0; live = true; renderLines(); render(d); if (w) chart(w);
+  $("#reopen").textContent = reopenMin ? `On this public demo a line marked done reopens by itself after ${reopenMin} minutes.` : "";
   setStatus("live", "Live from IRIS: SCO KPIs and Issues as of now");
 }
 async function boot() {
   proof();
   try { await loadLive(); return; } catch {}
   try {
-    snap = await get("snapshot.json", 3000); lines = snap.lines; render(snap.dashboard); renderLines();
+    snap = await get("snapshot.json", 3000); lines = snap.lines; renderLines(); render(snap.dashboard); chart(snap.weather);
     setStatus("wait", "Showing the 09:00 snapshot while the IRIS server wakes up (up to a minute)\u2026");
   } catch { setStatus("wait", "Waking up the IRIS server\u2026"); }
   for (let i = 0; i < 30 && !live; i++) { await new Promise(r => setTimeout(r, 3000)); try { await loadLive(); toast("IRIS is up: everything is live now."); } catch {} }

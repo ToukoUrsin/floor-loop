@@ -109,6 +109,37 @@ ClassMethod PromiseState(uid As %String) As %String
 	quit $select(o<$get(^FloorLoop("riskOdds"),0.3):"At risk", 1:"Likely")
 }
 
+/// Supplier call state: Call (late trucks worth a call), Called (floor confirmed), Watch (late trucks, not urgent), No.
+ClassMethod SupplierCall(uid As %String) As %String
+{
+	&sql(SELECT callNow, action INTO :c, :a FROM FloorLoop_Data.SupplierCall WHERE supplierId = :uid)
+	if SQLCODE quit "No"
+	if a'="" quit "Called"
+	quit $select(c:"Call", 1:"Watch")
+}
+
+ClassMethod SupplierCallValue(uid As %String, field As %String) As %Double
+{
+	&sql(SELECT lateTrucks, atStake INTO :n, :v FROM FloorLoop_Data.SupplierCall WHERE supplierId = :uid)
+	if SQLCODE quit 0
+	quit $select(field="lateTrucks":+n, 1:+v)
+}
+
+/// Damp state of a site: Damp (a spell that stays damp indoors is ahead), Handled (floor confirmed), Dry, None (not a warehouse we watch).
+ClassMethod SiteDamp(uid As %String) As %String
+{
+	&sql(SELECT damp, action INTO :d, :a FROM FloorLoop_Data.Damp WHERE site = :uid)
+	if SQLCODE quit "None"
+	if 'd quit "Dry"
+	quit $select(a'="":"Handled", 1:"Damp")
+}
+
+ClassMethod SiteDampHours(uid As %String) As %Integer
+{
+	&sql(SELECT hours INTO :h FROM FloorLoop_Data.Damp WHERE site = :uid)
+	quit $select(SQLCODE:0, 1:+h)
+}
+
 /// Late = committed delivery date already passed today and the order is not closed (CLOSED = delivered).
 ClassMethod LateOrder(committedDelivery As %String, status As %String) As %String
 {

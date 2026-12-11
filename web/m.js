@@ -3,7 +3,7 @@ const API = "/api/floorloop", main = document.getElementById("main");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const fmtD = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00Z"); return isNaN(d) ? String(s ?? "") : d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", year: d.getUTCFullYear() !== 2026 ? "numeric" : undefined, timeZone: "UTC"}); };
 const fmtN = n => Number(n).toLocaleString("en-US");
-const KIND = {truck: "Truck", lot: "Lots", store: "Call"};
+const KIND = {supplier: "Call supplier", store: "Call store", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
 async function get(p) { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000); try { const r = await fetch(p, {signal: c.signal, cache: "no-store"}); if (r.status >= 500) throw new Error(r.status); return await r.json(); } finally { clearTimeout(t); } }
 async function retry(fn) {
   for (let i = 0; i < 20; i++) {
@@ -13,17 +13,19 @@ async function retry(fn) {
 }
 async function line(key) {
   const l = await get(API + "/lines/" + encodeURIComponent(key));
-  if (l.done) { main.innerHTML = `<div class="kind">Done</div><h1>This one is already done</h1><p class="d">${esc(l.message)}</p>`; return; }
   if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
-  main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1><p class="d">${esc(l.detail)}</p>
+  if (l.done) { main.innerHTML = `<div class="kind">Done \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}</p>`; return; }
+  if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
+  main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}<p class="d">${esc(l.detail)}</p>
+    <label class="sr" for="note">Note for SCO</label><input id="note" class="note" maxlength="200" placeholder="Note for SCO (optional)">
     <button class="btn big" id="done">Mark done</button><div class="after" id="after"></div>`;
   document.getElementById("done").onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026";
     try {
-      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone"})});
+      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone", note: document.getElementById("note").value})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
-      b.textContent = "Done \u2713"; document.getElementById("after").textContent = `Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} in ${Math.round(j.ms)} ms.`;
+      b.textContent = "Done \u2713"; document.getElementById("after").textContent = `Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} in ${Math.round(j.ms)} ms with the note: ${j.note}.`; document.getElementById("note").disabled = true;
     } catch (err) { b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
   };
 }

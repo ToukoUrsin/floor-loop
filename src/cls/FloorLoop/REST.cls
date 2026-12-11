@@ -19,13 +19,18 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/lines" Method="GET" Call="Lines"/>
 <Route Url="/lines/:key" Method="GET" Call="Line"/>
 <Route Url="/lines/:key/done" Method="POST" Call="Done"/>
+<Route Url="/issues" Method="GET" Call="Issues"/>
+<Route Url="/issues/:uid" Method="GET" Call="Issue"/>
 <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
 <Route Url="/kpi/:name" Method="GET" Call="KPI"/>
 <Route Url="/qr" Method="GET" Call="QR"/>
 <Route Url="/sheet.pdf" Method="GET" Call="Sheet"/>
+<Route Url="/dashboard.pdf" Method="GET" Call="DashboardPDF"/>
+<Route Url="/dashboard.json" Method="GET" Call="DashboardData"/>
 <Route Url="/labels.pdf" Method="GET" Call="Labels"/>
 <Route Url="/reset" Method="POST" Call="Reset"/>
 <Route Url="/refresh" Method="POST" Call="Refresh"/>
+<Route Url="/weather" Method="GET" Call="Weather"/>
 <Route Url="/health" Method="GET" Call="Health"/>
 <Route Url="/stats" Method="GET" Call="Stats"/>
 </Routes>
@@ -91,9 +96,13 @@ ClassMethod Lot(code As %String) As %Status
 /// GET /lines/:key : one open line, or why it is not open (done already, or no such line)
 ClassMethod Line(key As %String) As %Status
 {
-	set all = {}.%FromJSON(..LinesJSON(..Host())), it = all.lines.%GetIterator()
-	while it.%GetNext(.i, .l) { if l.key = key { write l.%ToJSON()  quit } }
-	quit:$isobject($get(l))&&(l.key=key) $$$OK
+	do ..Reopen()
+	set all = {}.%FromJSON(..LinesJSON(..Host())), it = all.lines.%GetIterator(), found = ""
+	while it.%GetNext(.i, .l) { if l.key = key { set found = l  quit } }
+	if $isobject(found) {
+		set:found.done found.message = "Done: someone marked it done and its SCO Issue is closed. Nothing more to do here."
+		write found.%ToJSON()  quit $$$OK
+	}
 	if ..WasDone(key) { write {"key":(key), "done":true, "message":"Someone marked it done and its SCO Issue is closed. Nothing more to do here."}.%ToJSON()  quit $$$OK }
 	set %response.Status = "404 Not Found"
 	write {"key":(key), "error":"no line", "message":("No line "_key_" on Monday's list. Check the QR code, or open the list on the main page.")}.%ToJSON()
@@ -108,14 +117,15 @@ ClassMethod WasDone(key As %String) As %Boolean
 
 ClassMethod Lines() As %Status
 {
+	do ..Reopen()
 	write ..LinesJSON(..Host())
 	quit $$$OK
 }
 
 ClassMethod LinesJSON(host As %String) As %String [ Language = python ]
 {
-import json, floorloop.lines as L
-return json.dumps({"lines": L.build(host), "asOf": L.asof().strftime("%Y-%m-%d")}, default=str)
+import json, iris, floorloop.lines as L
+return json.dumps({"lines": L.build(host), "asOf": L.asof().strftime("%Y-%m-%d"), "reopenMinutes": int(iris.gref("^FloorLoop").get(["reopenMinutes"]) or __import__("os").environ.get("FLOORLOOP_REOPEN_MINUTES") or 0)}, default=str)
 }
 
 /// POST /lines/:key/done  {"by":"phone"} : the floor did it; record it and close the SCO issues behind the line.
@@ -126,7 +136,9 @@ ClassMethod Done(key As %String) As %Status
 	try { set:$isobject(%request.Content)&&(%request.Content.Size>0) body = {}.%FromJSON(%request.Content) } catch {}
 	set:'$isobject(body) body = {}
 	set by = $extract($select(body.by'="":body.by, 1:"floor"), 1, 60)
+	set note = $extract($zstrip(body.note, "<>W"), 1, 200)
 	set res = {}.%FromJSON(..DoneJSON(key, by))
+	if res.already { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
 	if res.error'="" {
 		if ..WasDone(key) { write {"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}.%ToJSON()  quit $$$OK }
 		set %response.Status = "404 Not Found"  write {"error":(res.error), "message":("No line "_key_" on Monday's list. Check the QR code.")}.%ToJSON()  quit $$$OK
@@ -139,7 +151,7 @@ ClassMethod Done(key As %String) As %Status
 		set issue = ##class(SC.Data.Issue).%OpenId(id)
 		continue:'$isobject(issue)
 		continue:issue.status="closed"
-		set sc = ##class(SC.Core.API.KPI.IssueApiImpl).closeIssueWithComment(issue, "Floor Loop: "_res.note_" (by "_by_")")
+		set sc = ##class(SC.Core.API.KPI.IssueApiImpl).closeIssueWithComment(issue, $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" (by "_by_")", 1, 500))
 		set:$$$ISOK(sc) closed = closed + 1
 	}
 	do ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
@@ -155,11 +167,21 @@ import json, datetime as dt, floorloop.lines as L, floorloop.db as db
 line = next((l for l in L.build("") if l["key"] == key), None)
 if not line:
     return json.dumps({"error": "no open line " + key})
+if line["done"]:
+    return json.dumps({"already": True, "key": key})
 now = dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
 if line["kind"] == "truck":
     for o in line["objects"]:
         db.run("UPDATE FloorLoop_Data.Truck SET action = 'kept wrapped', actionAt = ?, actionBy = ? WHERE shipment = ?", now, by, o)
     note, cube = "load kept wrapped on arrival", "FloorLoopTruck"
+elif line["kind"] == "supplier":
+    for o in line["objects"]:
+        db.run("UPDATE FloorLoop_Data.SupplierCall SET action = 'called', actionAt = ?, actionBy = ? WHERE supplierId = ?", now, by, o)
+    note, cube = "supplier called about the late trucks", "FloorLoopSupplierCall"
+elif line["kind"] == "damp":
+    for o in line["objects"]:
+        db.run("UPDATE FloorLoop_Data.Damp SET action = 'doors shut', actionAt = ?, actionBy = ? WHERE site = ?", now, by, o)
+    note, cube = "dock doors kept shut and stock moved away from them", "FloorLoopSite"
 elif line["kind"] == "store":
     for o in line["objects"]:
         db.run("UPDATE FloorLoop_Data.Promise SET action = 'store called', actionAt = ?, actionBy = ? WHERE salesOrder = ?", now, by, o)
@@ -176,7 +198,7 @@ return json.dumps({"key": key, "kind": line["kind"], "title": line["title"], "is
 ClassMethod Dashboard() As %Status
 {
 	set out = {}
-	for name = "FloorLoopSupplierLate","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopRevenue" {
+	for name = "FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopRevenue" {
 		do out.%Set(name, ..KpiValue(name, $case(name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"")))
 	}
 	set out.asOf = ##class(FloorLoop.Util).AsOf()
@@ -252,6 +274,33 @@ ClassMethod Sheet() As %Status
 	quit $$$OK
 }
 
+/// DPI-I-282: any saved IRIS BI dashboard as a PDF; every pivot widget is run now. ?name=Folder/Name.dashboard
+ClassMethod DashboardPDF() As %Status
+{
+	set data = ##class(FloorLoop.BI.Print).Data($get(%request.Data("name",1)))
+	if data.error'="" { set %response.ContentType = "application/json", %response.Status = "404 Not Found"  write data.%ToJSON()  quit $$$OK }
+	set %response.ContentType = "application/pdf", %response.CharSet = "", %response.NoCharSetConvert = 1
+	do %response.SetHeader("Content-Disposition", "inline; filename="_$translate($piece(data.name,".",1),"/ ","--")_".pdf")
+	set file = ..DashboardFile(data.%ToJSON())
+	set s = ##class(%Stream.FileBinary).%New()  do s.LinkToFile(file)  do s.OutputToDevice()
+	quit $$$OK
+}
+
+/// The same data as JSON: the widgets, their MDX and the cells the PDF prints.
+ClassMethod DashboardData() As %Status
+{
+	set data = ##class(FloorLoop.BI.Print).Data($get(%request.Data("name",1)))
+	if data.error'="" set %response.Status = "404 Not Found"
+	write data.%ToJSON()
+	quit $$$OK
+}
+
+ClassMethod DashboardFile(json As %String) As %String [ Language = python ]
+{
+import json as J, floorloop.pdf as P
+return P.dashboard(J.loads(json))
+}
+
 ClassMethod Labels() As %Status
 {
 	set %response.ContentType = "application/pdf", %response.CharSet = "", %response.NoCharSetConvert = 1
@@ -296,18 +345,22 @@ def one(sql, *a):
         f = float(v); return int(f) if f == int(f) else f
     except (TypeError, ValueError):
         return v
-kpis = ["FloorLoopTrucksToHold", "FloorLoopLotsToPull", "FloorLoopPromisesAtRisk"]
+kpis = ["FloorLoopSuppliersToCall", "FloorLoopDampAir", "FloorLoopTrucksToHold", "FloorLoopLotsToPull", "FloorLoopPromisesAtRisk"]
 out = {
   "asOf": iris.cls("FloorLoop.Util").AsOf(),
   "weatherHours": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.WeatherHour"),
   "weatherPoints": one("SELECT COUNT(DISTINCT point) AS n FROM FloorLoop_Data.WeatherHour"),
-  "weatherSource": iris.gref("^FloorLoop").get(["weatherSource"], ""),
+  "weatherSource": one("SELECT TOP 1 source FROM FloorLoop_Data.WeatherHour"),
   "trucksInTransit": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Truck"),
   "trucksHold": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Truck WHERE verdict = 'HOLD'"),
   "trucksWatch": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Truck WHERE verdict = 'WATCH'"),
   "trucksRH80": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Truck WHERE rhAlarm = 1"),
   "holdMarginMin": one("SELECT MIN(margin) AS n FROM FloorLoop_Data.Truck WHERE verdict = 'HOLD'"),
   "holdMarginMax": one("SELECT MAX(margin) AS n FROM FloorLoop_Data.Truck WHERE verdict = 'HOLD'"),
+  "suppliersLate": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.SupplierCall"),
+  "suppliersToCall": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.SupplierCall WHERE callNow = 1"),
+  "lateTrucks": one("SELECT SUM(lateTrucks) AS n FROM FloorLoop_Data.SupplierCall"),
+  "dampSpell": (db.q("SELECT spellFrom, spellTo, hours, maxRH, maxDewC, indoorRH FROM FloorLoop_Data.Damp WHERE damp = 1") or [None])[0],
   "lotsInStock": one("SELECT COUNT(*) AS n FROM SC_Data.ProductInventory WHERE quantity > 0"),
   "ordersDue7d": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Promise"),
   "ordersAtRisk": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Promise WHERE odds < 0.3"),
@@ -315,6 +368,70 @@ out = {
   "openIssues": {k: one("SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE status = 'open' AND triggerObjectId = ?", k) for k in kpis},
 }
 return json.dumps(out, default=str)
+}
+
+/// GET /issues?line=KEY : SCO's own records of the Issues behind a line (or every Floor Loop Issue), read-only
+ClassMethod Issues() As %Status
+{
+	write ..IssuesJSON($get(%request.Data("line",1)), "")
+	quit $$$OK
+}
+
+/// GET /issues/:uid : one SCO Issue record as SCO stores it (SC_Data.Issue)
+ClassMethod Issue(uid As %String) As %Status
+{
+	set out = {}.%FromJSON(..IssuesJSON("", uid))
+	if out.issues.%Size()=0 { set %response.Status = "404 Not Found"  write {"error":"no issue", "uid":(uid), "message":("SCO has no Issue "_uid_".")}.%ToJSON()  quit $$$OK }
+	write out.issues.%Get(0).%ToJSON()
+	quit $$$OK
+}
+
+ClassMethod IssuesJSON(line As %String, uid As %String) As %String [ Language = python ]
+{
+import json, floorloop.db as db, floorloop.lines as L
+cols = "uid, status, severity, urgency, triggerType, triggerObjectId, impactedObjectType, impactedObjectId, description, recordCreatedTime, lastUpdatedTime, closeTime, resolutionType, resolutionUser, resolutionNote"
+if uid:
+    rows = db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE uid = ?", uid)
+elif line:
+    l = next((x for x in L.build("") if x["key"] == line), None)
+    if not l:
+        return json.dumps({"line": line, "issues": [], "message": "No line %s on the list." % line})
+    rows = [r for u in l["issues"] for r in db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE uid = ?", u)]
+else:
+    rows = db.q("SELECT " + cols + " FROM SC_Data.Issue WHERE triggerObjectId %STARTSWITH 'FloorLoop' ORDER BY recordCreatedTime DESC")
+return json.dumps({"line": line or None, "source": "SC_Data.Issue (SCO Issue Management)", "count": len(rows), "issues": rows}, default=str)
+}
+
+/// GET /weather : the hourly forecast the Weather Feed stored for the Harrisburg DC, as-of day plus 4 days, with the
+/// indoor RH of the same air at 15 C and the damp spell the KPI FloorLoopDampAir is watching
+ClassMethod Weather() As %Status
+{
+	write ..WeatherJSON()
+	quit $$$OK
+}
+
+ClassMethod WeatherJSON() As %String [ Language = python ]
+{
+import json, datetime as dt, iris, floorloop.weather as W, floorloop.damp as D, floorloop.config as C, floorloop.db as db
+a = dt.datetime.strptime(iris.cls("FloorLoop.Util").AsOf(), "%Y-%m-%d")
+start, end = a, a + dt.timedelta(days=5)
+S = W.series("WARE")
+hours = [{"t": t.strftime("%Y-%m-%d %H:%M"), "tempC": v[0], "rh": v[1], "dewC": v[2], "indoorRH": round(min(100, D.rh_at(C.INDOOR_C, v[2])))}
+         for t, v in sorted(S.items()) if start <= t < end and v[2] is not None]
+d = (db.q("SELECT damp, spellFrom, spellTo, hours, maxRH, maxDewC, indoorRH FROM FloorLoop_Data.Damp") or [{}])[0]
+src = db.one("SELECT TOP 1 source FROM FloorLoop_Data.WeatherHour WHERE point = 'WARE'")
+return json.dumps({"site": C.WAREHOUSE, "from": str(start), "to": str(end), "source": src, "fetched": iris.gref("^FloorLoop").get(["lastRun"], ""),
+                   "rhHigh": D.RH_HIGH, "indoorC": C.INDOOR_C, "indoorDamp": D.INDOOR_DAMP, "spell": d, "hours": hours}, default=str)
+}
+
+/// Public demo: lines marked done reopen after ^FloorLoop("reopenMinutes") minutes (else env FLOORLOOP_REOPEN_MINUTES; the Fly image sets 10), so every visitor finds a full list.
+ClassMethod Reopen()
+{
+	set m = +$get(^FloorLoop("reopenMinutes"), $system.Util.GetEnviron("FLOORLOOP_REOPEN_MINUTES"))
+	quit:m'>0
+	lock +^FloorLoop("reopen"):0  else  quit
+	try { do ##class(FloorLoop.Setup).Reopen(m) } catch {}
+	lock -^FloorLoop("reopen")
 }
 
 ClassMethod Health() As %Status

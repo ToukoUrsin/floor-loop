@@ -13,5 +13,7 @@ RUN chmod +x /home/irisowner/wg/start.sh
 USER irisowner
 # smaller buffers than the compose build: the demo machine has 512 MB
 ENV ISC_CPF_MERGE_FILE=/home/irisowner/wg/merge.cpf
+# public demo only: a line marked done reopens after 10 minutes, so the next visitor finds the full list
+ENV FLOORLOOP_REOPEN_MINUTES=10
 EXPOSE 8080
 ENTRYPOINT ["/tini", "--", "/home/irisowner/wg/start.sh"]

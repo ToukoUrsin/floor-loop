@@ -57,6 +57,60 @@
    ]
   }
  },
+ "suppliers": {
+  "withLateDeliveries": 6,
+  "toCall": 4,
+  "lateTrucksAhead": 14,
+  "lateShare": {
+   "Cocoa Ridge Chocolatiers": 33,
+   "Golden Oven Bakery": 44,
+   "Harvest Hollow Nut Co.": 39,
+   "North Pole Confections": 45,
+   "Prairie Crunch Snacks": 43,
+   "Ribbon & Box Packaging": 40
+  },
+  "pooledLate": 40,
+  "lines": [
+   {
+    "title": "Call Golden Oven Bakery: 3 trucks late",
+    "atStake": 13104.36
+   },
+   {
+    "title": "Call Prairie Crunch Snacks: 5 trucks late",
+    "atStake": 13432.5
+   },
+   {
+    "title": "Call Cocoa Ridge Chocolatiers: 2 trucks late",
+    "atStake": 7052.5
+   },
+   {
+    "title": "Call North Pole Confections: 2 trucks late",
+    "atStake": 3635.0
+   }
+  ]
+ },
+ "damp": {
+  "spellFrom": "2026-12-14 01:00:00",
+  "spellTo": "2026-12-15 05:00:00",
+  "hours": 29,
+  "maxRH": 99.0,
+  "maxDewC": 13.2,
+  "indoorRH": 89.0,
+  "weatherSource": "bundled snapshot (2026-12-11T01:44Z)",
+  "lines": [
+   {
+    "title": "Damp air at the dock Mon 14 Dec 1:00 to Tue 15 Dec 5:00: keep doors shut",
+    "atStake": 17333.0
+   }
+  ]
+ },
+ "atStake": {
+  "supplier": 37224,
+  "store": 2954,
+  "lot": 369162,
+  "damp": 17333,
+  "truck": 17333
+ },
  "kpis": {
   "FloorLoopSupplierLate": [
    {
@@ -106,6 +160,18 @@
      "rawValue": 107,
      "baseValue": 269
     }
+   }
+  ],
+  "FloorLoopSuppliersToCall": [
+   {
+    "label": "kpi",
+    "value": 4
+   }
+  ],
+  "FloorLoopDampAir": [
+   {
+    "label": "kpi",
+    "value": 1
    }
   ],
   "FloorLoopTrucksToHold": [
@@ -304,9 +370,11 @@
   ]
  },
  "issuesOpen": {
+  "FloorLoopSuppliersToCall": 4,
+  "FloorLoopDampAir": 1,
   "FloorLoopTrucksToHold": 7,
   "FloorLoopLotsToPull": 62,
   "FloorLoopPromisesAtRisk": 24
  },
- "listLines": 31
+ "listLines": 36
 }
