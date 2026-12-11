@@ -141,7 +141,7 @@ $("#lines").addEventListener("click", async e => {
       b.textContent = "Closing\u2026";
       const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note, option, who: $("#who").value.trim()})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
-      toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${j.note}${note ? ". " + note : ""}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`);
+      toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${[j.note, note].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`);
       await loadLive();
       // the IRIS BI cube behind the KPI tile rebuilds in the background: read the tiles once more when it is done
       settleTiles();

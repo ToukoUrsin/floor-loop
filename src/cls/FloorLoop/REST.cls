@@ -327,7 +327,7 @@ ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note A
 	set closed = 0, left = 0, total = 0, it = res.issues.%GetIterator(), fpBefore = ..CacheFP()
 	set res.option = pick
 	set:pick.n'="" res.note = $select(pick.recommended:res.note_" (SCO option "_pick.n_")", 1:"chose SCO option "_pick.n_": "_pick.name)
-	set comment = $extract("Floor Loop: "_res.note_$select(note'="":". "_note, 1:"")_" ("_$select(who'="":"by "_who_" ", 1:"")_$case(by, "inbox":"in SCO's Workflow inbox", :"on "_by)_")", 1, 500), user = $extract("Floor Loop ("_by_$select(who'="":": "_who, 1:"")_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
+	set comment = $extract("Floor Loop: "_res.note_$select(note="":"", $extract(res.note, *)=".":" "_note, 1:". "_note)_" ("_$select(who'="":"by "_who_" ", 1:"")_$case(by, "inbox":"in SCO's Workflow inbox", :"on "_by)_")", 1, 500), user = $extract("Floor Loop ("_by_$select(who'="":": "_who, 1:"")_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
 	set wf = 0
 	while it.%GetNext(.k, .uid) {
 		set id = ""
