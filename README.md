@@ -1,6 +1,10 @@
 # Floor Loop
 
-**TL;DR** Floor Loop is the one list a holiday-rush warehouse floor works from, built inside InterSystems Supply Chain Orchestrator: every line is an SCO Issue raised by a Floor Loop Business KPI, given options with costs by a BPL process in SCO's issue analysis, and closed with a note from the page, from a phone (QR code on the printed floor sheet) or in SCO's own Workflow inbox; an option that changes stock writes it into SCO (a purchase order to the backup supplier, lots on hold). Two calls on it go further than the plain rule: of the store orders its odds pick, 87.7% really missed their date, against 71.5% for the best date-only rule (a backtest you can rerun with one command), and a dew-point check of each truck's cartons names the 7 trucks that will sweat in Monday's damp air and how long to keep each wrapped, where a humidity > 80% alarm also flags 8 that arrive this morning and stay dry (physics, not checked against real wet cartons). Any IRIS BI dashboard, or a report of widgets picked from several, prints as one PDF (Community Idea DPI-I-282).
+**TL;DR** Floor Loop turns InterSystems Supply Chain Orchestrator into the one list a holiday-rush warehouse floor works from. Every line is an SCO Issue with costed options from SCO's issue analysis. **Done** closes it in SCO with a note (from the page, a phone, or SCO's own Workflow inbox), and an option that changes stock writes it into SCO's data: a purchase order to the backup supplier, lots on hold.
+
+- **Store calls:** of the store orders its odds pick, 87.7% really missed their date, against 71.5% for the best date-only rule (a backtest you rerun with one command).
+- **Damp air:** a dew-point check of each truck's cartons names the 7 trucks that will sweat in Monday's damp air and how long to keep each one wrapped. A humidity > 80% alarm would also flag 8 trucks arriving this Friday morning whose cartons stay dry (physics, not checked against real wet cartons).
+- **Paper:** any IRIS BI dashboard, or a report of widgets picked from several, prints as one PDF (Community Idea DPI-I-282).
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
