@@ -279,7 +279,7 @@ ClassMethod Prewarm(host As %String) As %Status
 	do ..DashboardJSON()
 	for kind = "sheet", "labels" { do ..CachedPDF(kind, host) }
 	// the IRIS BI dashboard PDF the page links (its widget queries and the PDF itself, so the first print after a wake is quick)
-	try { do ..DashboardFile(##class(FloorLoop.BI.Print).Data("").%ToJSON(), "||") } catch { }
+	do ..WarmPrint()
 	write "prewarm ", host, " ", $justify($zhorolog - t0, 0, 1), " s", !
 	quit $$$OK
 }
