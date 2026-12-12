@@ -1,0 +1,166 @@
+== commit d4213fc, 2026-12-12T21:51:31Z, Linux x86_64, 2 cores
+== files: 0; csv in the repo: 0
+== docker compose up -d --build
+   built and started in 510 s
+== wait for Floor Loop
+{"ok":true,"openIssues":99,"asOf":"2026-12-11"}
+   up after 517 s
+== Verify()
+
+Node: iris, Instance: IRIS
+
+SC>
+  ok    dataset in SCO's tables: 1777 supply shipments in SC_Data.SupplyShipment
+  ok    inventory lots in SC_Data.ProductInventory: 120
+  ok    weather hours stored in FloorLoop_Data.WeatherHour: 26834
+  ok    IRIS BI cube FloorLoopSupplier: 1777 facts
+  ok    IRIS BI cube FloorLoopSupplierCall: 6 facts
+  ok    IRIS BI cube FloorLoopSite: 17 facts
+  ok    IRIS BI cube FloorLoopTruck: 1777 facts
+  ok    IRIS BI cube FloorLoopLot: 120 facts
+  ok    IRIS BI cube FloorLoopPromise: 3620 facts
+  ok    IRIS BI cube FloorLoopRevenue: 7161 facts
+  ok    SCO Business KPI FloorLoopSupplierLate = 41 (673 of 1667, 40.4%; SCO rounds the share up)
+  ok    SCO Business KPI FloorLoopSuppliersToCall = 4
+  ok    SCO Business KPI FloorLoopDampAir = 1
+  ok    SCO Business KPI FloorLoopTrucksToHold = 7
+  ok    SCO Business KPI FloorLoopRHAlarmTrucks = 15
+  ok    SCO Business KPI FloorLoopLotsToPull = 62
+  ok    SCO Business KPI FloorLoopExpiringPct = 57 (69660 of 122783, 56.7%; SCO rounds the share up)
+  ok    SCO Business KPI FloorLoopPromisesAtRisk = 24
+  ok    SCO Business KPI FloorLoopLateOrders = 89
+  ok    SCO Business KPI FloorLoopLateToShip = 1
+  ok    SCO Business KPI FloorLoopRevenue = 361968.39
+  ok    SCO issue analyses by FloorLoop.Interop.LineAnalysis: 37 lines wait for the floor's pick, 0 done, 0 queued (the first run takes about a minute)
+  ok    open SCO Issues raised by FloorLoopSuppliersToCall: 4
+  ok    open SCO Issues raised by FloorLoopDampAir: 1
+  ok    open SCO Issues raised by FloorLoopTrucksToHold: 7
+  ok    open SCO Issues raised by FloorLoopLotsToPull: 62
+  ok    open SCO Issues raised by FloorLoopPromisesAtRisk: 24
+  ok    open SCO Issues raised by FloorLoopLateToShip: 1
+  ok    IRIS BI dashboard FloorLoop/Sam with 6 widgets
+  ok    production item "FloorLoop Weather Feed" in SC.Core.BP.SCDefaultProduction
+  ok    production item "FloorLoop Floor Planner" in SC.Core.BP.SCDefaultProduction
+  ok    production item "FloorLoop Issue Operation" in SC.Core.BP.SCDefaultProduction
+  ok    production item "FloorLoop Floor Tasks" in SC.Core.BP.SCDefaultProduction
+  ok    production item "FloorLoop Floor" in SC.Core.BP.SCDefaultProduction
+  ok    production item "FloorLoop Line Feed" in SC.Core.BP.SCDefaultProduction
+  ok    production item "FloorLoop Line Analysis" in SC.Core.BP.SCDefaultProduction
+  ok    production item "FloorLoop Issue Options" in SC.Core.BP.SCDefaultProduction
+  ok    production item "FloorLoop Demo Reopen" in SC.Core.BP.SCDefaultProduction
+  ok    Workflow role "FloorLoop Floor": 37 open tasks in its inbox (one per open line once the production has run)
+  ok    web application /api/floorloop
+  ok    web application /floorloop
+  ok    web application /01
+  ok    web application /bi
+
+ALL OK
+
+SC>
+== REST API
+{"item":"PART001","itemName":"Candy Canes (12 ct)","site":"LOC-WARE-001","asOf":"2026-12-11","windowDays":21,"shipAfter":"2027-01-01","lot":{"uid":"179458b8-4e8d-4c9a-9d5d-e45fe68c8012","lot":"179458b8","expires":"2028-01-14","quantity":10,"daysLeft":399,"note":"That date is over a year out. It is what SCO holds; check it on the carton."},"skipped":[],"then":[{"uid":"fcfaf48c-bf46-4329-b07e-d81b31
+{"found":true,"lot":"b271d9a8","uid":"b271d9a8-01cf-4d66-9bd3-0adbbcc15ae0","item":"PART002","itemName":"Peppermint Bark (8 oz)","expires":"2026-12-15","daysLeft":4,"quantity":2239,"band":"Within 3 weeks","windowDays":21,"ship":0,"verdict":"DON'T SHIP","takeInstead":{"uid":"1c9129bd-4003-4e36-a232-4
+== Done with option B on line C-SUP-0002
+   SCO issue analysis: workflow
+{"note":"chose SCO option B: Order from Harvest Hollow Nut Co.","cube":"FloorLoopSupplierCall","key":"C-SUP-0002","kind":"supplier","title":"Call Golden Oven Bakery: 3 trucks late","issues":["0CC7B18B-F677-11F1-AE2B-3E289BAFF872"],"option":{"n":"B","name":"Order from Harvest Hollow Nut Co.","recommended":0,"noop":0},"workflow":{"process":"FloorLoop Line Analysis","via":"SCO completeissueworkflow",
+   purchase order in SCO: [{"kind": "po", "message": "Purchase order FL-4F012A40 raised in SCO to Harvest Hollow Nut Co.: 39 Candy Canes (12 ct), USD 98, due Mon 14 Dec.", "po": "4f012a40-aba8-4c92-b821-a77e37ad96a8", "number": "FL-4F012A40", "supplierId": "SUP-0004", "supplier": "Harvest Hollow Nut Co.", "lines": [{"product": "PART001", "name": "Candy Canes (12 ct)", "qty": 39, "value": 97.5}], "value": 97.5, "due": "2026-12-14", "dueText": "Mon 14 Dec", "at": "2026-12-12 22:00:35"}]
+== store-call backtest, rerun from the contest CSVs
+17 files in analysis/dataset
+2026-11-27 23:59:00 919 410
+2026-12-01 23:59:00 850 363
+2026-12-04 23:59:00 266 67
+{
+ "n": 2035,
+ "kept": 840,
+ "base_miss_rate": 0.5872235872235873,
+ "asof": [
+  "2026-11-27 23:59:00",
+  "2026-12-01 23:59:00",
+  "2026-12-04 23:59:00"
+ ],
+ "per_asof": {
+  "11-27": 919,
+  "12-01": 850,
+  "12-04": 266
+ },
+ "point": {
+  "mc": {
+   "auc": 0.7635993225742179,
+   "miss_prec_top20pct": 0.8771498771498771
+  },
+  "rule_unshipped": {
+   "auc": 0.5141039051603905,
+   "miss_prec_top20pct": 0.5995085995085995
+  },
+  "rule_overdue": {
+   "auc": 0.5352106993424985,
+   "miss_prec_top20pct": 0.6805896805896806
+  },
+  "rule_slack": {
+   "auc": 0.6859429169157203,
+   "miss_prec_top20pct": 0.714987714987715
+  }
+ },
+ "ci95": {
+  "mc|auc": [
+   0.7438936608277438,
+   0.7847036483900158
+  ],
+  "mc|miss_prec_top20pct": [
+   0.8476658476658476,
+   0.9164619164619164
+  ],
+  "rule_unshipped|auc": [
+   0.490691760534801,
+   0.5368755928073371
+  ],
+  "rule_unshipped|miss_prec_top20pct": [
+   0.5601965601965602,
+   0.6560196560196561
+  ],
+  "rule_overdue|auc": [
+   0.511452046314664,
+   0.5591919502281344
+  ],
+  "rule_overdue|miss_prec_top20pct": [
+   0.6412776412776413,
+   0.7346437346437347
+  ],
+  "rule_slack|auc": [
+   0.6609209031174349,
+   0.7099253039056479
+  ],
+  "rule_slack|miss_prec_top20pct": [
+   0.6658476658476659,
+   0.7567567567567568
+  ],
+  "diff_mc_minus_rule_unshipped|auc": [
+   0.22925168848602906,
+   0.2716803016389794
+  ],
+  "diff_mc_minus_rule_unshipped|miss_prec_top20pct": [
+   0.22850122850122845,
+   0.31449631449631454
+  ],
+  "diff_mc_minus_rule_overdue|auc": [
+   0.2064020697464305,
+   0.25092967797280985
+  ],
+  "diff_mc_minus_rule_overdue|miss_prec_top20pct": [
+   0.14987714987714984,
+   0.24078624078624078
+  ],
+  "diff_mc_minus_rule_slack|auc": [
+   0.05964189508790774,
+   0.096684020234313
+  ],
+  "diff_mc_minus_rule_slack|miss_prec_top20pct": [
+   0.13022113022113013,
+   0.20884520884520885
+  ]
+ }
+}
+   mc 87.7 -> 87.7
+   rule_slack 71.5 -> 71.5
+   backtest reproduced
+== ALL CHECKS PASSED

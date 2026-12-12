@@ -358,7 +358,10 @@ ClassMethod Verify() As %Integer
 	do ..Check(n>0, "dataset in SCO's tables: "_n_" supply shipments in SC_Data.SupplyShipment", .bad)
 	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.ProductInventory)
 	do ..Check(n>0, "inventory lots in SC_Data.ProductInventory: "_n, .bad)
+	// a weather refresh in progress (the production's first run) replaces the rows point by point: count after it
+	lock +^FloorLoop("weatherRun"):120  set wl=$test
 	&sql(SELECT COUNT(*) INTO :n FROM FloorLoop_Data.WeatherHour)
+	lock:wl -^FloorLoop("weatherRun")
 	do ..Check(n>0, "weather hours stored in FloorLoop_Data.WeatherHour: "_n, .bad)
 	for i=1:1:$length(..#CUBES, ",") {
 		set c = $piece(..#CUBES, ",", i)

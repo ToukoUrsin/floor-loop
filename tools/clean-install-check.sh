@@ -5,7 +5,8 @@
 set -euo pipefail
 B=${FLOORLOOP_URL:-http://localhost:52773}
 echo "== commit $(git rev-parse --short HEAD 2>/dev/null || cat .commit 2>/dev/null || echo unknown), $(date -u +%FT%TZ), $(uname -sm), $(nproc) cores"
-echo "== files: $(git ls-files 2>/dev/null | wc -l || true); csv in the repo: $( (git ls-files 2>/dev/null || find . -type f) | grep -ci '\.csv$' || true)"
+if git rev-parse 2>/dev/null; then FILES=$(git ls-files); else FILES=$(find . -type f -not -path './.git/*'); fi
+echo "== files: $(echo "$FILES" | wc -l); csv files in the repo: $(echo "$FILES" | grep -ci '\.csv$' || true)"
 echo "== docker compose up -d --build"
 t0=$(date +%s); docker compose up -d --build >/tmp/fl-build.log 2>&1 || { tail -50 /tmp/fl-build.log; exit 1; }
 echo "   built and started in $(( $(date +%s) - t0 )) s"

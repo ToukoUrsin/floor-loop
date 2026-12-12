@@ -124,6 +124,10 @@ zpm "load /path/to/floor-loop"
 
 IPM installs the two Python packages from requirements.txt, copies the web and data files to `<mgr>/floorloop` and runs `FloorLoop.Setup`, which downloads the dataset once over HTTPS (about 40 s on a fresh SCO). To redo the setup any time: `do ##class(FloorLoop.Setup).Run()`.
 
+### The whole check in one script
+
+`tools/clean-install-check.sh` does everything below from a fresh copy: `docker compose up -d --build`, `Verify()`, the REST API, a Done with option B that raises a purchase order in SCO, and the store-call backtest rerun from the contest CSVs. [logs/clean-install.txt](logs/clean-install.txt) is its last run, on a 12-core Linux machine that had never run Floor Loop: built and up in 517 s, ALL OK, purchase order raised, backtest reproduced (87.7% and 71.5%).
+
 ### Check the install
 
 In an IRIS terminal in the SC namespace (`docker compose exec iris iris session IRIS -U SC` for the Docker install):
