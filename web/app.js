@@ -44,7 +44,7 @@ function render(d) {
   const rh = one(d, "FloorLoopRHAlarmTrucks"), stores = lines.filter(l => l.kind === "store" && !l.done).length;
   const tiles = [
     ["FloorLoopSuppliersToCall", one(d, "FloorLoopSuppliersToCall"), "suppliers to call: a late truck with a part the DC is short of, or two or more late trucks", true],
-    ["FloorLoopSupplierLate", pooled(d, "FloorLoopSupplierLate") + "%", "of supplier deliveries arrived after the agreed date", false],
+    ["FloorLoopSupplierLate", pooled(d, "FloorLoopSupplierLate") + "%", (() => { const v = kv(d, "FloorLoopSupplierLate"); let r = 0, b = 0; v.forEach(x => { r += x.details?.rawValue || 0; b += x.details?.baseValue || 0; }); return `of supplier deliveries arrived after the agreed date (${fmtN(r)} of ${fmtN(b)}, from the KPI's raw and base values; SCO's own KPI view rounds the share up)`; })(), false],
     ["FloorLoopPromisesAtRisk", one(d, "FloorLoopPromisesAtRisk"), `store orders likely to miss the date (at ${pl(stores, "store")})`, true],
     ["FloorLoopLateOrders", one(d, "FloorLoopLateOrders"), "store orders already past the date", false],
     ["FloorLoopLotsToPull", one(d, "FloorLoopLotsToPull"), "lots that must not ship", true],

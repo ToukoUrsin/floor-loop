@@ -47,7 +47,7 @@ def _options(l):
         if parts and backup:
             out.append(_opt("B", "Order from %s" % backup, "Ask %s for the part%s the DC is short of now, instead of waiting for the late truck."
                             % (backup, "s" if len(parts) > 1 else ""), 0, None, None,
-                            "The most reliable backup not running late itself. Its price is not in CrunchCo's data, so this option has no cost here."))
+                            "The most reliable backup not running late itself (every supplier in CrunchCo's data ships every part). Its price is not in CrunchCo's data, so this option has no cost here."))
         out.append(_opt("BC"[len(out) - 1], "Wait for the late trucks", "Do nothing until the trucks arrive.", 0, round(stake, 2), None,
                         "%s of store orders wait on these trucks." % st))
         return out

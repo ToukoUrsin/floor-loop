@@ -247,6 +247,8 @@ ClassMethod Prewarm(host As %String) As %Status
 	job ##class(FloorLoop.Setup).Analyse()
 	do ..DashboardJSON()
 	for kind = "sheet", "labels" { do ..CachedPDF(kind, host) }
+	// the IRIS BI dashboard PDF the page links (its widget queries and the PDF itself, so the first print after a wake is quick)
+	try { do ..DashboardFile(##class(FloorLoop.BI.Print).Data("").%ToJSON()) } catch { }
 	write "prewarm ", host, " ", $justify($zhorolog - t0, 0, 1), " s", !
 	quit $$$OK
 }
@@ -312,7 +314,9 @@ ClassMethod Undo(key As %String) As %Status
 		do issue.%Save()
 		do res.issues.%Push(uid)
 	}
+	// the list as it is now (the line open again), before answering, so the page's next read is quick
 	kill ^FloorLoop("linesCache", host)
+	try { do ..LinesCached(host, 1) } catch { }
 	// the KPI cube, SCO's KPI issue rerun (which queues SCO's issue analysis of the reopened Issues: new options) and the
 	// line's task in the inbox come back in their own process, so the floor never waits for them; the KPI tiles wait for the cube
 	set ^FloorLoop("building", res.cube) = ..Now()

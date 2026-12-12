@@ -1,7 +1,7 @@
 # Promise-odds backtest: Floor Loop's Monte Carlo odds vs the cheapest date-only rules, on the contest dataset.
 # usage: python3 analysis/promise_backtest.py analysis/dataset analysis/promise_backtest.json
 #   DATASET_DIR = the CSVs of isc-chlangle/sc-developer-contest-setup at the commit in src/python/floorloop/config.py
-#   (analysis/get_dataset.sh downloads them). Takes about 5 minutes on one core.
+#   (analysis/get_dataset.sh downloads them). Takes about 8 minutes on one core.
 # Each "case" is one open order seen at one as-of date (27 Nov, 1 Dec, 4 Dec); it missed if any line was delivered after
 # the committed delivery date. The call list is the 20% of cases with the lowest odds; we report how many of them really
 # missed, and AUC, with bootstrap 95% intervals (cases resampled).
