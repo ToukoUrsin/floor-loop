@@ -3,8 +3,8 @@
 SCO's Run Issue Analysis job starts that process for every Floor Loop Issue (its processName). The process asks this
 module what to write on the Issue's analysis: root cause, impact, recommendation and the action scenarios (options A, B
 and for suppliers C) the floor picks from. Everything comes from the Issue's line on Sam's list, so the page, the phone and SCO agree.
-Option A is always what the line says to do, and it is the recommended one. A cost is only given where the data has it
-(the money at stake if nobody acts); an option whose cost the data doesn't have says so instead of guessing."""
+Option A is always what the line says to do, and it is the recommended one. A supplier line's options each carry a cost and
+a time computed from CrunchCo's data (see _supplier); other lines give the money at stake if nobody acts."""
 import json, iris
 
 TODAY = {"today": 3, "monday": 2}   # urgency on SCO's scale: today's calls before Monday's dock work
@@ -42,6 +42,9 @@ def _options(l):
     k, f, stake, st = l["kind"], l.get("facts") or {}, float(l.get("atStake") or 0), l.get("atStakeText") or ""
     do = l.get("do") or ""
     if k == "supplier":
+        out = _supplier(l, do)
+        if out:
+            return out
         backup, parts = f.get("backup") or "", f.get("shortParts") or []
         out = [_opt("A", "Call for a firm date", do, 1, 0, None, "%s late; a phone call costs nothing." % _plural(f.get("lateTrucks"), "truck"))]
         if parts and backup:
@@ -75,6 +78,53 @@ def _options(l):
                 _opt("B", "Unwrap at once", "Take the wrap off on arrival as usual.", 0, round(stake, 2), 0,
                      "Water forms on cold cartons: %s of stock on this truck." % st)]
     return [_opt("A", "Do what the line says", do, 1, 0)]
+
+
+def _supplier(l, do):
+    """A supplier line's options, each with what it costs and when the parts would be here, from CrunchCo's data in SCO:
+    A call is free and keeps the late truck's ETA; B buys the shortfall from the backup (CrunchCo's own purchase price, as the
+    backup's price is not in the data) and takes the backup's median door-to-door time; C waits, and its cost is the expected
+    loss: the supplier's late share times the store orders waiting on the part."""
+    from . import suppliers, money
+    sid = (l.get("objects") or [None])[0]
+    found, short, pnames = suppliers.assess()
+    o = next((x for x in found if x["supplierId"] == sid), None)
+    if not o or not o["trucks"]:
+        return None
+    today, day = suppliers.asof(), suppliers._day
+    hrs = lambda d: max(0.0, round((d - today).total_seconds() / 3600, 1))
+    parts = [p for p in o["shortParts"] if p in short]
+    carriers = [t for t in o["trucks"] if t["short"]] or o["trucks"]
+    first, last = min(carriers, key=lambda t: t["eta"]), max(carriers, key=lambda t: t["eta"])
+    due = today + __import__("datetime").timedelta(days=7)
+    name = lambda p: pnames.get(p, p)
+    if parts:
+        orders = sum(short[p]["value"] for p in parts)
+        A = _opt("A", "Call for a firm date", do, 1, 0, hrs(first["eta"]),
+                 "Free, one phone call. If they keep the ETA, truck %s is here %s; store orders need %s by %s." % (
+                     first["shipment"][:4].upper(), day(first["eta"]), " and ".join(name(p) for p in parts), day(due)))
+        out = [A]
+        if o["backupId"]:
+            gap = {p: max(0, short[p]["need"] - short[p]["stock"]) for p in parts}
+            buy = sum(money.value(p, q) for p, q in gap.items())
+            days = int(round(o["backupDays"] or 0))
+            here = today + __import__("datetime").timedelta(days=days)
+            ok = here.date() <= due.date()
+            out.append(_opt("B", "Order from %s" % o["backupName"], "Ask %s for the %s the DC is short of now, instead of waiting for the late truck." % (
+                o["backupName"], " and ".join("%s %s" % ("{:,}".format(q), name(p)) for p, q in gap.items())), 0, round(buy, 2), days * 24,
+                "%s to buy, here about %s. The shortfall at CrunchCo's own purchase price (the backup's price is not in the data); %s takes a median %d days door to door, %s the orders' date, and %d%% of its deliveries came late." % (
+                    money.usd(buy), day(here), o["backupName"], days, "before" if ok else "after", round(100 * (o["backupShare"] or 0))), 1 if ok else 0))
+        risk = (o["lateShare"] or 0) * orders
+        out.append(_opt("BC"[len(out) - 1], "Wait for the late trucks", "Do nothing until the trucks arrive (the last one with the part is due %s)." % day(last["eta"]),
+                        0, round(risk, 2), hrs(last["eta"]),
+                        "%s expected loss. %s: %d%% of its %d deliveries came late, and %s of store orders wait on the part." % (
+                            money.usd(risk), o["supplierName"], round(100 * (o["lateShare"] or 0)), o["deliveries"], money.usd(orders))))
+        return out
+    risk = (o["lateShare"] or 0) * o["lateValue"]
+    return [_opt("A", "Call for firm dates", do, 1, 0, hrs(first["eta"]), "Free, one phone call. %s late; the first is due %s." % (_plural(len(o["trucks"]), "truck"), day(first["eta"]))),
+            _opt("B", "Wait for the late trucks", "Do nothing until the trucks arrive (the last is due %s)." % day(last["eta"]), 0, round(risk, 2), hrs(last["eta"]),
+                 "%s expected loss. %s: %d%% of its %d deliveries came late; %s of cargo is on these trucks." % (
+                     money.usd(risk), o["supplierName"], round(100 * (o["lateShare"] or 0)), o["deliveries"], money.usd(o["lateValue"])))]
 
 
 def _plural(n, w):

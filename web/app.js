@@ -74,7 +74,9 @@ function optsHTML(l, id) {
   if (a && !l.done && ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"].includes(a.status)) return `<div class="opts" role="status"><span class="ol">SCO's options</span>SCO's issue analysis is working them out\u2026</div>`;
   if (o.length < 2) return "";
   const usd = v => "USD " + Math.round(v).toLocaleString("en-US");
-  return `<div class="opts" role="radiogroup" aria-label="SCO's options for this line"><span class="ol">SCO's options</span>${o.map(x => `<label class="opt" title="${esc(x.description || "")}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${x.recommended ? " checked" : ""}><b>${esc(x.n)}</b> ${esc(x.name)}${x.recommended ? ' <span class="c">recommended</span>' : x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
+  // what SCO's analysis says each option costs or does: the first sentence of the scenario's supporting data (the rest on hover)
+  const lead = s => String(s || "").split(/(?<=\.)\s/)[0];
+  return `<div class="opts" role="radiogroup" aria-label="SCO's options for this line"><span class="ol">SCO's options</span>${o.map(x => `<label class="opt" title="${esc([x.description, x.data].filter(Boolean).join(" "))}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${x.recommended ? " checked" : ""}><b>${esc(x.n)}</b> <span class="on">${esc(x.name)}</span>${x.recommended ? ' <span class="c">recommended</span>' : ""}${lead(x.data) ? ` <span class="od">${esc(lead(x.data))}</span>` : !x.recommended && x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
 }
 function pickedOpt(root) { const r = root.querySelector('.opts input:checked'); return r ? r.value : ""; }
 function lineHTML(l) {

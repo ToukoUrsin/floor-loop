@@ -203,11 +203,12 @@ ol.lines li .kind .flag{color:var(--hold);text-transform:none;letter-spacing:0;f
 .who input{font:inherit;font-size:15px;padding:7px 10px;border:1px solid var(--rule-2);border-radius:8px;background:var(--card);color:var(--ink);width:12em}
 
 /* SCO's options for a line (its issue analysis): pick one, Done sends it */
-.opts{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:9px}
+.opts{display:grid;gap:6px;margin-top:9px}
 .opts .ol{font-size:12.5px;color:var(--muted);margin-right:2px}
-.opt{display:inline-flex;align-items:center;gap:6px;font-size:13px;line-height:1.25;padding:5px 10px 5px 8px;border:1px solid var(--rule-2);border-radius:8px;background:#fff;cursor:pointer;color:var(--ink-2);transition:border-color .15s,box-shadow .15s}
+.opt{display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;column-gap:6px;row-gap:2px;font-size:13px;line-height:1.25;padding:5px 10px 5px 8px;border:1px solid var(--rule-2);border-radius:8px;background:#fff;cursor:pointer;color:var(--ink-2);transition:border-color .15s,box-shadow .15s}
 .opt:hover{border-color:var(--muted)}
 .opt:has(input:checked){border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
 .opt:has(input:focus-visible){outline:2px solid var(--ink);outline-offset:2px}
 .opt input{margin:0;accent-color:var(--ink)}
 .opt .c{color:var(--muted);font-size:12px}
+.opt .od{grid-column:3 / -1;color:var(--muted);font-size:12px}

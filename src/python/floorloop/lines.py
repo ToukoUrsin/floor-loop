@@ -69,7 +69,8 @@ def analysis(iss):
         s = a.scenarios.GetAt(k)
         opts.append({"n": s.optionNumber, "name": s.optionName, "description": s.description, "recommended": bool(s.recommended),
                      "cost": None if s.costImpact in ("", None) else float(s.costImpact),
-                     "hours": None if s.timeImpact in ("", None) else float(s.timeImpact), "feasible": bool(s.feasibility)})
+                     "hours": None if s.timeImpact in ("", None) else float(s.timeImpact), "feasible": bool(s.feasibility),
+                     "data": s.supportingData or ""})
     return {"id": r[0]["ID"], "run": r[0]["runSequence"], "status": r[0]["status"], "process": PROCESS, "workflowTask": r[0]["workflowId"],
             "chosen": r[0]["actionTaken"] or None, "options": opts}
 
