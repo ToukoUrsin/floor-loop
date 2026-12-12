@@ -293,7 +293,7 @@ ClassMethod Analyse() As %Integer
 		if (st = "open") && (ast = "workflow") { do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET status = 'workflow' WHERE ID = ? AND status = 'open'", id) }
 	}
 	// the lines as the floor sees them (the cached list, rebuilt only if an Issue changed)
-	set all = {}.%FromJSON(##class(FloorLoop.REST).LinesCached(##class(FloorLoop.Interop.Tasks).Host())), it = all.lines.%GetIterator()
+	set all = {}.%FromJSON(##class(FloorLoop.REST).LinesCached(##class(FloorLoop.Interop.Tasks).Host(), 1)), it = all.lines.%GetIterator()
 	while it.%GetNext(.i, .l) {
 		continue:l.done
 		set lead = "", wait = 0, jt = l.issues.%GetIterator()

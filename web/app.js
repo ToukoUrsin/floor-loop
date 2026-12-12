@@ -70,6 +70,8 @@ function bars(sel, rows, max, ticks, warn, fmt = v => Math.round(v) + "%") {
 // SCO's options for the line (action scenarios from its SCO issue analysis): the recommended one is picked; Done sends the pick
 function optsHTML(l, id) {
   const a = l.analysis, o = (a && a.status === "workflow" && a.options || []).filter(x => x.feasible);
+  // SCO's issue analysis of this line is still running (just raised, or reopened by Undo): say so instead of showing nothing
+  if (a && !l.done && ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"].includes(a.status)) return `<div class="opts" role="status"><span class="ol">SCO's options</span>SCO's issue analysis is working them out\u2026</div>`;
   if (o.length < 2) return "";
   const usd = v => "USD " + Math.round(v).toLocaleString("en-US");
   return `<div class="opts" role="radiogroup" aria-label="SCO's options for this line"><span class="ol">SCO's options</span>${o.map(x => `<label class="opt" title="${esc(x.description || "")}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${x.recommended ? " checked" : ""}><b>${esc(x.n)}</b> ${esc(x.name)}${x.recommended ? ' <span class="c">recommended</span>' : x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
@@ -78,7 +80,7 @@ function pickedOpt(root) { const r = root.querySelector('.opts input:checked'); 
 function lineHTML(l) {
   const sco = l.sco || {};
   const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
-  const doneRow = `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(fmtT(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`;
+  const doneRow = `<div class="sco"><b>\u2713 Done${l.doneAt ? " at " + esc(String(l.doneAt).slice(11, 16)) + " UTC" : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`;
   const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
   return `<li class="${l.kind}${l.done ? " done" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
     <div class="hd"><span class="kind">${KIND[l.kind]}${l.kind === "supplier" && (l.facts?.shortParts || []).length ? ` <span class="flag" title="Ranked first: this call fixes a part the DC is short of">\u00b7 short part, so first</span>` : ""}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
@@ -297,7 +299,7 @@ async function boot() {
     if (live) return;
     snap = s; lines = snap.lines; renderLines(); render(snap.dashboard); chart(snap.weather); edgeTrucks(snap.trucks);
     // say "snapshot" only when the live answer is really late (a sleeping demo server), not on every load
-    setTimeout(() => { if (!live) setStatus("wait", "Showing the 09:00 snapshot while the IRIS server wakes up (up to a minute)\u2026"); }, 1800);
+    setTimeout(() => { if (!live) setStatus("wait", "Showing the 09:00 snapshot until the IRIS server answers (the demo server sleeps when idle; waking takes up to a minute)\u2026"); }, 1800);
   }).catch(() => { if (!live) setStatus("wait", "Waking up the IRIS server\u2026"); });
   if (await first) return;
   for (let i = 0; i < 30 && !live; i++) { await new Promise(r => setTimeout(r, 3000)); try { await loadLive(); toast("IRIS is up: the list now comes straight from SCO."); } catch {} }

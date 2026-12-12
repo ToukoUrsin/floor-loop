@@ -176,11 +176,28 @@ ClassMethod CachedLines(host As %String) As %String
 	quit $listget($get(^FloorLoop("linesCache", host)), 2)
 }
 
-ClassMethod LinesCached(host As %String) As %String
+/// The list for this host. When an Issue changed since the last build, one process rebuilds it; a reader (fresh = 0) gets
+/// the last list at once meanwhile (at most a moment behind) and the rebuild runs in the background, so a busy one-CPU
+/// demo machine never runs several rebuilds at the same time. fresh = 1 waits for the rebuilt list.
+ClassMethod LinesCached(host As %String, fresh As %Boolean = 0) As %String
 {
 	set fp = ..CacheFP(), c = $get(^FloorLoop("linesCache", host))
 	if ($listget(c, 1) = fp) && ($listget(c, 2) '= "") quit $listget(c, 2)
-	set json = ..LinesJSON(host), ^FloorLoop("linesCache", host) = $listbuild(fp, json)
+	if 'fresh && ($listget(c, 2) '= "") { job ##class(FloorLoop.REST).WarmLines(host)  quit $listget(c, 2) }
+	lock +^FloorLoop("linesBuild", host):55
+	set ok = $test
+	try {
+		// another process may have built it while this one waited
+		set fp = ..CacheFP(), c = $get(^FloorLoop("linesCache", host))
+		if ($listget(c, 1) = fp) && ($listget(c, 2) '= "") { set json = $listget(c, 2) }
+		else {
+			set json = ..LinesJSON(host), c2 = $get(^FloorLoop("linesCache", host))
+			// a Done patched the list while this one was being built: keep the patched list (the next read rebuilds)
+			if (c2 '= c) && ($listget(c2, 2) '= "") { set json = $listget(c2, 2) }
+			else { set ^FloorLoop("linesCache", host) = $listbuild(fp, json) }
+		}
+	} catch e { lock:ok -^FloorLoop("linesBuild", host)  throw e }
+	lock:ok -^FloorLoop("linesBuild", host)
 	quit json
 }
 
@@ -205,9 +222,20 @@ ClassMethod Building() As %Boolean
 	quit on
 }
 
+ClassMethod AfterUndo(cube As %String)
+{
+	try { do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) } catch { }
+	kill ^FloorLoop("building", cube), ^FloorLoop("dashCache")
+	try { do ##class(FloorLoop.Setup).RaiseIssues() } catch { }
+	do ##class(FloorLoop.Interop.Tasks).OpenAll()
+}
+
 ClassMethod WarmLines(host As %String)
 {
-	do ..LinesCached(host)
+	// one rebuild at a time: a rebuild already running covers this one
+	lock +^FloorLoop("linesBuild", host):0  else  quit
+	try { do ..LinesCached(host, 1) } catch { }
+	lock -^FloorLoop("linesBuild", host)
 }
 
 /// Fill the caches once (the demo image does this at build time, so a machine waking from idle answers at once).
@@ -258,7 +286,7 @@ ClassMethod Done(key As %String) As %Status
 ClassMethod Undo(key As %String) As %Status
 {
 	set t0 = $zhorolog, host = ..Host(), line = ""
-	set all = {}.%FromJSON(..LinesCached(host)), it = all.lines.%GetIterator()
+	set all = {}.%FromJSON(..LinesCached(host, 1)), it = all.lines.%GetIterator()
 	while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l  quit } }
 	if '$isobject(line) { set %response.Status = "404 Not Found"  write {"error":("no line "_key), "message":("No line "_key_" on the list.")}.%ToJSON()  quit $$$OK }
 	if 'line.done { write {"key":(line.key), "already":true, "message":("Line "_line.n_" is open already.")}.%ToJSON()  quit $$$OK }
@@ -284,14 +312,11 @@ ClassMethod Undo(key As %String) As %Status
 		do issue.%Save()
 		do res.issues.%Push(uid)
 	}
-	set ^FloorLoop("building", res.cube) = ..Now()
-	do ##class(%DeepSee.Utils).%BuildCube(res.cube, 0, 0)
-	kill ^FloorLoop("building", res.cube)
-	set issues = {}.%FromJSON(##class(FloorLoop.Setup).RaiseIssues())
 	kill ^FloorLoop("linesCache", host)
-	// SCO analyses the reopened Issues again (RaiseIssues queued them): new options, a new task waiting for the floor
-	// the inbox task comes back in its own process, so the floor never waits for it
-	job ##class(FloorLoop.Interop.Tasks).OpenAll()
+	// the KPI cube, SCO's KPI issue rerun (which queues SCO's issue analysis of the reopened Issues: new options) and the
+	// line's task in the inbox come back in their own process, so the floor never waits for them; the KPI tiles wait for the cube
+	set ^FloorLoop("building", res.cube) = ..Now()
+	job ##class(FloorLoop.REST).AfterUndo(res.cube)
 	set ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("undo", line.key, "reopened "_res.n, ms)
 	write {"key":(line.key), "reopened":(res.n), "issues":(res.issues), "message":("Line "_line.n_" is open again: SCO reopened its "_$select(res.issues.%Size()=1:"Issue", 1:res.issues.%Size()_" Issues")_"."), "ms":(ms)}.%ToJSON()
@@ -320,6 +345,12 @@ ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note A
 		quit {"http":404, "body":{"error":("no open line "_key), "message":("No line "_key_" on the list. Check the QR code.")}}
 	}
 	if line.done quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
+	// an option was picked but the list read here doesn't hold the line's finished analysis yet: read the list fresh once
+	if (option '= "") && '($isobject(line.analysis) && (line.analysis.status = "workflow")) {
+		set all = {}.%FromJSON(..LinesCached(host, 1)), it = all.lines.%GetIterator()
+		while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l  quit } }
+		if line.done quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
+	}
 	// the option picked among SCO's action scenarios (from the line's SCO issue analysis); none offered: no option
 	set pick = ..Pick(line, option)
 	set res = ..Act(line.kind, line.objects, $select(who'="":$extract(who_" ("_by_")", 1, 80), 1:by), $select((pick.n'="")&&'pick.recommended:"option "_pick.n_": "_pick.name, 1:""))
@@ -420,14 +451,16 @@ ClassMethod Act(kind As %String, objs As %DynamicArray, by As %String, label As 
 }
 
 /// Changes whenever a Floor Loop Issue opens or closes, or the hourly run reruns: what the cached answers are keyed on.
-ClassMethod Fingerprint() As %String
+ClassMethod Fingerprint(analyses As %Boolean = 1) As %String
 {
 	set c = 0, m = ""
 	&sql(SELECT COUNT(*), MAX(lastUpdatedTime) INTO :c, :m FROM SC_Data.Issue WHERE triggerObjectId %STARTSWITH 'FloorLoop')
-	// SCO's issue analyses: a line shows its options once its analysis waits in Workflow
-	set a = 0, am = ""
-	&sql(SELECT COUNT(*), MAX(ID) INTO :a, :am FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = 'FloorLoop Line Analysis' AND status = 'workflow')
-	set m = m_"|"_a_"/"_am
+	// SCO's issue analyses: a line shows its options once its analysis waits in Workflow (the paper sheets don't show them)
+	if analyses {
+		set a = 0, am = ""
+		&sql(SELECT COUNT(*), MAX(ID) INTO :a, :am FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = 'FloorLoop Line Analysis' AND status = 'workflow')
+		set m = m_"|"_a_"/"_am
+	}
 	// the hourly run rewrites the planner's tables; a rerun on the same data leaves the same sums, so the caches hold
 	set (s1, s2, s3, s4, s5) = ""
 	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(atStake),2) INTO :s1 FROM FloorLoop_Data.SupplierCall)
@@ -591,14 +624,29 @@ ClassMethod Labels() As %Status
 }
 
 /// The PDF made last time, while nothing on the list changed (making one takes seconds on a small server).
-ClassMethod CachedPDF(kind As %String, host As %String = "") As %String
+/// Like the list: one process makes a new PDF after a change, and meanwhile a request gets the last one (fresh = 1 waits).
+ClassMethod CachedPDF(kind As %String, host As %String = "", fresh As %Boolean = 0) As %String
 {
 	set:host="" host = ..Host()
-	set fp = ..Fingerprint()_"|"_host, c = $get(^FloorLoop("pdfCache", kind, host))
+	set fp = ..Fingerprint(0)_"|"_host, c = $get(^FloorLoop("pdfCache", kind, host))
 	if ($listget(c, 1) = fp) && ##class(%File).Exists($listget(c, 2)) quit $listget(c, 2)
-	set file = ..SheetFile(host, kind)
-	set ^FloorLoop("pdfCache", kind, host) = $listbuild(fp, file)
+	if 'fresh && ##class(%File).Exists($listget(c, 2)) { job ##class(FloorLoop.REST).WarmPDF(kind, host)  quit $listget(c, 2) }
+	lock +^FloorLoop("pdfBuild", kind, host):55
+	set ok = $test
+	try {
+		set fp = ..Fingerprint(0)_"|"_host, c = $get(^FloorLoop("pdfCache", kind, host))
+		if ($listget(c, 1) = fp) && ##class(%File).Exists($listget(c, 2)) { set file = $listget(c, 2) }
+		else { set file = ..SheetFile(host, kind), ^FloorLoop("pdfCache", kind, host) = $listbuild(fp, file) }
+	} catch e { lock:ok -^FloorLoop("pdfBuild", kind, host)  throw e }
+	lock:ok -^FloorLoop("pdfBuild", kind, host)
 	quit file
+}
+
+ClassMethod WarmPDF(kind As %String, host As %String)
+{
+	lock +^FloorLoop("pdfBuild", kind, host):0  else  quit
+	try { do ..CachedPDF(kind, host, 1) } catch { }
+	lock -^FloorLoop("pdfBuild", kind, host)
 }
 
 ClassMethod SheetFile(host As %String, kind As %String) As %String [ Language = python ]

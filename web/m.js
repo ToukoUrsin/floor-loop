@@ -16,6 +16,8 @@ async function retry(fn, g) {
 // SCO's options for the line (action scenarios from its SCO issue analysis): the recommended one is picked; Done sends the pick
 function optsHTML(l, id) {
   const a = l.analysis, o = (a && a.status === "workflow" && a.options || []).filter(x => x.feasible);
+  // SCO's issue analysis of this line is still running (just raised, or reopened by Undo): say so instead of showing nothing
+  if (a && !l.done && ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"].includes(a.status)) return `<div class="opts" role="status"><span class="ol">SCO's options</span>SCO's issue analysis is working them out\u2026</div>`;
   if (o.length < 2) return "";
   const usd = v => "USD " + Math.round(v).toLocaleString("en-US");
   return `<div class="opts" role="radiogroup" aria-label="SCO's options for this line"><span class="ol">SCO's options</span>${o.map(x => `<label class="opt" title="${esc(x.description || "")}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${x.recommended ? " checked" : ""}><b>${esc(x.n)}</b> ${esc(x.name)}${x.recommended ? ' <span class="c">recommended</span>' : x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
