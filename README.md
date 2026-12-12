@@ -8,7 +8,7 @@
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
-**Videos:** a walkthrough of the live app and SCO's own screens (3:14), and a film (1:31). Both go up on YouTube on 12 December 2026; the links land here.
+**Videos:** [a walkthrough of the live app and SCO's own screens](https://youtu.be/byvPyARmvhQ) (3:14), and [a film](https://youtu.be/MTdTSOVmCxs) (1:31).
 
 **Five minutes on the live demo:**
 - Line 1, pick *B Order from Harvest Hollow Nut Co.* and tap **Done**: SCO's issue workflow closes the Issue with your note, and an Open purchase order appears in SCO's `SC_Data.PurchaseOrder` (linked on the done line, in SCO's own data API). **Undo** deletes it.
