@@ -623,8 +623,6 @@ ClassMethod WarmDash()
 	lock +^FloorLoop("dashBuild"):0  else  quit
 	try { do ..DashboardJSON(1)  kill ^FloorLoop("warmDashErr") } catch e { set ^FloorLoop("warmDashErr") = $zdatetime($horolog, 3)_" "_e.DisplayString() }
 	lock -^FloorLoop("dashBuild")
-	// the tiles changed, so the prints did too: lay out the dashboard print now, before anyone asks for it
-	do ..WarmPrint()
 }
 
 ClassMethod KPI(name As %String) As %Status
