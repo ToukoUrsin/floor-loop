@@ -2,7 +2,7 @@
 Today (Friday 11 Dec, the data's as-of day): suppliers to call, stores to call, lots to pull. Monday 14 Dec: the damp
 spell and the inbound trucks that will sweat. A line stays on the list after it is done, with SCO's own record of the
 closed Issue (time, who, resolution note), so the numbers never shift under the reader."""
-import collections, datetime as dt, iris
+import collections, datetime as dt, iris, time
 from . import act, config, db, gs1, money
 
 KPI_SUPPLIER = "FloorLoopSuppliersToCall"; KPI_DAMP = "FloorLoopDampAir"
@@ -39,8 +39,24 @@ def open_issues():
 def asof():
     return dt.datetime.strptime(iris.cls("FloorLoop.Util").AsOf(), "%Y-%m-%d")
 
+def _completing(i):
+    """A Done the floor just tapped on an Issue waiting in SCO's Workflow: SCO's issue workflow takes the option in a background
+    job and closes the Issue a few seconds later (longer on a busy demo machine). Until then the line reads done with the
+    floor's note, instead of flipping back to open."""
+    if i["status"] != "workflow":
+        return False
+    g = iris.gref("^FloorLoop")
+    t = g.get(["completing", i["uid"], "t"])
+    if t is None or t == "" or time.time() - float(t) > 180:
+        return False
+    i["status"] = "closing"
+    i["resolutionNote"] = g.get(["completing", i["uid"], "note"]) or i.get("resolutionNote")
+    i["resolutionUser"] = g.get(["completing", i["uid"], "user"]) or i.get("resolutionUser")
+    i["closeTime"] = g.get(["completing", i["uid"], "at"]) or dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
+    return True
+
 def _line(key, kind, when, title, detail, stake, iss, objects, facts=None, do=""):
-    closed = [i for i in iss if i["status"] not in OPEN]
+    closed = [i for i in iss if i["status"] not in OPEN or _completing(i)]
     done = bool(iss) and len(closed) == len(iss)
     for i in closed:   # SCO 1.7.3's closeIssueWithComment leaves closeTime empty; lastUpdatedTime is when it closed
         i["closeTime"] = i["closeTime"] or i.get("lastUpdatedTime")

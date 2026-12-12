@@ -484,7 +484,7 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 		continue:issue.status="closed"
 		// SCO analysed the Issue and waits in its Workflow for the floor's pick: send it through SCO's own completeissueworkflow
 		// (in a job: SCO's call takes about 5 s, and its business process closes the Issue right after; the floor doesn't wait)
-		if (issue.status = "workflow") && (pick.n '= "") { set wf = wf + 1, closed = closed + 1, ^FloorLoop("completing", uid) = $zhorolog  job ##class(FloorLoop.REST).CompleteOption(uid, pick.n, comment, at, user)  continue }
+		if (issue.status = "workflow") && (pick.n '= "") { set wf = wf + 1, closed = closed + 1, ^FloorLoop("completing", uid) = $zhorolog, ^FloorLoop("completing", uid, "t") = $zdatetime($ztimestamp, -2), ^FloorLoop("completing", uid, "note") = comment, ^FloorLoop("completing", uid, "user") = user, ^FloorLoop("completing", uid, "at") = at  job ##class(FloorLoop.REST).CompleteOption(uid, pick.n, comment, at, user)  continue }
 		set sc = ##class(SC.Core.API.KPI.IssueApiImpl).closeIssueWithComment(issue, comment)
 		if $$$ISOK(sc) { set closed = closed + 1, issue.closeTime = at, issue.resolutionUser = user  do issue.%Save() }
 		else { set left = left + 1 }
