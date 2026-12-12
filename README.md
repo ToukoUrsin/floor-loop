@@ -1,6 +1,6 @@
 # Floor Loop
 
-**TL;DR** Floor Loop turns InterSystems Supply Chain Orchestrator into the one list a holiday-rush warehouse floor works from. Every line is an SCO Issue with costed options from SCO's issue analysis. **Done** closes it in SCO with a note (from the page, a phone, or SCO's own Workflow inbox), and an option that changes stock writes it into SCO's data: a purchase order to the backup supplier, lots on hold.
+**TL;DR** Floor Loop is the one list a holiday-rush warehouse floor works from, inside InterSystems Supply Chain Orchestrator, and its **Done** does the work in SCO. Every line is an SCO Issue with costed options from SCO's issue analysis; pick *order from the backup supplier* and SCO's issue workflow closes the Issue with your note and raises the purchase order in `SC_Data.PurchaseOrder`; pull a lot and it goes on Hold in SCO's inventory. Done works from the page, a phone (QR on the printed floor sheet) or SCO's own Workflow inbox.
 
 - **Store calls:** of the store orders its odds pick, 87.7% really missed their date, against 71.5% for the best date-only rule (a backtest you rerun with one command).
 - **Damp air:** a dew-point check of each truck's cartons names the 7 trucks that will sweat in Monday's damp air and how long to keep each one wrapped. A humidity > 80% alarm would also flag 8 trucks arriving this Friday morning whose cartons stay dry (physics, not checked against real wet cartons).
@@ -178,7 +178,7 @@ Base path `/api/floorloop`, JSON unless noted.
 | Docker | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) | + |
 | IPM package | [module.xml](module.xml); check with `do ##class(FloorLoop.Setup).Verify()` | + |
 | Online Demo | https://hk-holiday-rush-supply-ch.fly.dev | + |
-| Video on YouTube | A walkthrough (3:14): a Monday truck kept wrapped and closed with Done, the list, Done closing an SCO Issue through SCO's issue workflow and raising a purchase order in SCO, the Issue and the order in SCO's data API, Message Viewer and Visual Trace, the Workflow inbox, the floor sheet, the phone page and the BI dashboard PDF; and a film (1:31). Links at the top | + |
+| Video on YouTube | A walkthrough (3:14): a Monday truck kept wrapped and closed with Done, Done on a supplier line closing its SCO Issue through SCO's issue workflow and raising a purchase order in SCO, the Issue and the order in SCO's data API, the list and its KPIs, Message Viewer and Visual Trace, the Workflow inbox, the floor sheet, the phone page and the BI dashboard PDF; and a film (1:31). Links at the top | + |
 | Implement a Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/dashboard.pdf` prints the pivot and KPI widgets of any IRIS BI dashboard, and the report builder on the IRIS BI page puts widgets from any dashboards on your own list and pages and prints it ([above](#community-idea-pdf-reports-for-iris-bi)) | + |
 
 ## Project layout
