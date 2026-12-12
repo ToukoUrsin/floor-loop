@@ -63,6 +63,12 @@ def analysis(iss):
              "WHERE issueId IN (" + ",".join("?" * len(ids)) + ") AND processName = ? ORDER BY ID DESC", *ids, PROCESS)
     if not r:
         return None
+    if r[0]["status"] == "failed" and any(i.get("status") in OPEN for i in iss):
+        # SCO's analysis can fail when it races an Undo on a slow server: run it again (at most once a minute), and the
+        # page says it is working them out until the new run's options are in
+        iris.cls("FloorLoop.REST").HealAnalysis()
+        return {"id": r[0]["ID"], "run": r[0]["runSequence"], "status": "created", "process": PROCESS, "workflowTask": None,
+                "chosen": None, "options": []}
     a = iris.cls("SC.Core.Data.Internal.IssueAnalysis")._OpenId(r[0]["ID"])
     if a is None:
         return None

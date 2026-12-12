@@ -127,7 +127,7 @@ def _num(v):
     except Exception: return _txt(str(v))
     return "{:,}".format(int(f)) if abs(f - round(f)) < 1e-9 else "{:,.2f}".format(f)
 
-def dashboard(d):
+def dashboard(d, key=""):
     pdf = FPDF(format="A4", unit="mm"); pdf.set_auto_page_break(True, 14); pdf.add_page(); pdf.set_margins(14, 12, 14)
     pdf.set_font("Helvetica", "B", 16); pdf.set_text_color(*INK)
     pdf.multi_cell(0, 7.5, _txt(d.get("title") or d["name"]), new_x="LMARGIN", new_y="NEXT")
@@ -162,7 +162,8 @@ def dashboard(d):
         pdf.set_font("Helvetica", "", 6.5); pdf.set_text_color(*MUTED)
         pdf.multi_cell(0, 3.2, _txt("%s  |  %s" % (w.get("dataSource"), w.get("mdx", "") if str(w.get("mdx", "")).startswith("KPI ") else "MDX: " + w.get("mdx", ""))), align="L", new_x="LMARGIN", new_y="NEXT")
         pdf.ln(4)
-    out = os.path.join(tempfile.gettempdir(), "floorloop-dashboard.pdf"); pdf.output(out); return out
+    # one file per print (dashboard, or report spec): a cached print is never overwritten by another one
+    out = os.path.join(tempfile.gettempdir(), "floorloop-dashboard-%s.pdf" % hashlib.sha1(key.encode()).hexdigest()[:12]); pdf.output(out); return out
 
 def _colors(s):
     """'#c8322a,#c9c4b6' (the chart's seriesColorsOverride) -> [(200, 50, 42), ...]; falls back to the print palette."""

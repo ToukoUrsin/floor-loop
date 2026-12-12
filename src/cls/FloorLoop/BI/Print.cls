@@ -120,7 +120,8 @@ ClassMethod RunKPI(kpi As %String, wo As %DynamicObject)
 
 ClassMethod Run(mdx As %String, wo As %DynamicObject)
 {
-	set rs = ##class(%DeepSee.ResultSet).%ExecuteDirect(mdx, , .sc)
+	// a cube rebuilt after a Done is locked for a few seconds (ERROR #5001 Cube is locked for rebuilding): wait for it
+	for i=1:1:20 { set rs = ##class(%DeepSee.ResultSet).%ExecuteDirect(mdx, , .sc)  quit:'$$$ISERR(sc)||($system.Status.GetErrorText(sc)'["locked")  hang 1 }
 	if $$$ISERR(sc) { set wo.error = $system.Status.GetErrorText(sc)  quit }
 	set nc = rs.%GetAxisSize(1), nr = rs.%GetAxisSize(2)
 	set wo.columns = [], wo.rows = []

@@ -1,7 +1,7 @@
 """Write numbers.json (every number the README, the app and the film quote) and web/snapshot.json (what the app shows
 while a stopped server wakes up), from a running Floor Loop and analysis/promise_backtest.json.
 usage: python3 analysis/make_numbers.py http://localhost:52773"""
-import json, os, sys, urllib.request
+import json, os, sys, time, urllib.request
 
 BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:52773"
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -10,6 +10,11 @@ pct = lambda x: round(100 * x, 1)
 
 st = get("/stats")
 dash = get("/dashboard")
+for _ in range(60):  # the tiles while the cube rebuilds are the last ones: wait for the fresh values
+    if not dash.get("building"):
+        break
+    time.sleep(2); dash = get("/dashboard")
+dash.pop("building", None)
 lines = get("/lines")["lines"]
 bt = json.load(open(os.path.join(ROOT, "analysis", "promise_backtest.json")))
 pt, ci = bt["point"], bt["ci95"]

@@ -87,7 +87,7 @@ def assess():
         trucks.sort(key=lambda t: (-len(t["short"]), -t["daysLate"], -t["value"]))
         shortParts = sorted({p for t in trucks for p in t["short"]})
         atStake = sum(t["value"] for t in trucks) + sum(short[p]["value"] for p in shortParts)
-        # the backup is the most reliable supplier that is not itself on today's call list (late with a short part, or 2+ late trucks)
+        # the backup is the least-late supplier that is not itself on today's call list (late with a short part, or 2+ late trucks)
         backup = next((k for k, _ in best if k != sup and not oncall(k)), None) or next((k for k, _ in best if k != sup), None)
         share, n, med = rel.get(sup, (0, 0, 0))
         out.append({"supplierId": sup, "supplierName": names.get(sup, sup), "trucks": trucks, "lateTrucks": len(trucks),
@@ -122,8 +122,10 @@ def detail(o, short, pnames):
             "%s (%s, due %s)" % (x["shipment"][:4].upper(), _cargo(x["cargo"], pnames, 1), _day(x["eta"])) for x in t[1:])))
     if o["overdue"]:
         bits.append("%d more of their trucks passed their ETA with no arrival in SCO: check receiving first." % o["overdue"])
-    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, %s is the most reliable backup not running late itself (%d%% late, %d days door to door; every supplier in CrunchCo's data ships every part)." % (
-        round(100 * o["lateShare"]), o["deliveries"], o["backupName"], round(100 * (o["backupShare"] or 0)), round(o["backupDays"] or 0)))
+    worse = (o["backupShare"] or 0) > o["lateShare"]
+    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, the backup is %s, the least-late supplier not on today's call list (%d%% late, %d days door to door; every supplier in CrunchCo's data ships every part)%s." % (
+        round(100 * o["lateShare"]), o["deliveries"], o["backupName"], round(100 * (o["backupShare"] or 0)), round(o["backupDays"] or 0),
+        ". It is late more often than they are, so a firm date from them is the better outcome" if worse else ""))
     return " ".join(bits)
 
 def refresh():

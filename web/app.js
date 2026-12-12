@@ -82,13 +82,23 @@ function optsHTML(l, id) {
 const accepted = l => !!(l.done && (l.accepted || /accepted the risk/.test(l.sco?.note || "")));
 // what was picked or typed on an open line survives a filter switch or a list refresh, until Done
 const drafts = new Map();
+// a line just put back with Undo shows open at once, even if a list read in the next minute still has it done
+const undone = new Map();
+function applyUndone(ls) {
+  return ls.map(x => {
+    if (!undone.has(x.key)) return x;
+    if (!x.done || Date.now() - undone.get(x.key) > 60000) { undone.delete(x.key); return x; }
+    const n = (x.issues || []).length;
+    return {...x, done: false, accepted: false, doneAt: null, sco: {open: n, total: n}, analysis: x.analysis ? {...x.analysis, status: "created", chosen: null, options: []} : x.analysis};
+  });
+}
 function pickedOpt(root) { const r = root.querySelector('.opts input:checked'); return r ? r.value : ""; }
 function lineHTML(l) {
-  const sco = l.sco || {};
+  const sco = l.sco || {}, nIss = sco.total ?? (l.issues || []).length;
   const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
   const doneRow = accepted(l) ? `<div class="sco risk"><b>Risk accepted${l.doneAt ? " at " + esc(String(l.doneAt).slice(11, 16)) + " UTC" : ""}${doneBy ? " by " + esc(doneBy) : ""}: nothing was fixed, ${esc(l.atStakeText)} stays at stake.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} as a decision, with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`
     : `<div class="sco"><b>\u2713 Done${l.doneAt ? " at " + esc(String(l.doneAt).slice(11, 16)) + " UTC" : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`;
-  const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)" value="${esc(drafts.get(l.key)?.note || "")}"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
+  const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)" value="${esc(drafts.get(l.key)?.note || "")}"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${nIss === 1 ? "SCO Issue" : nIss + " SCO Issues"}</a></div>`;
   return `<li class="${l.kind}${l.done ? " done" : ""}${accepted(l) ? " risk" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
     <div class="hd"><span class="kind">${KIND[l.kind]}${l.kind === "supplier" && (l.facts?.shortParts || []).length ? ` <span class="flag" title="Ranked first: this call fixes a part the DC is short of">\u00b7 short part, so first</span>` : ""}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
     <div class="t">${esc(l.title)}</div>${l.do ? `<div class="do">${esc(l.do)}</div><details class="why"><summary>Why, and the numbers</summary><div class="d">${esc(l.detail)}</div></details>` : `<div class="d">${esc(l.detail)}</div>`}${l.done ? doneRow : optsHTML(l, l.key) + openRow}</li>`;
@@ -137,6 +147,7 @@ $("#lines").addEventListener("click", async e => {
     try {
       const r = await fetch(`${API}/lines/${encodeURIComponent(b.dataset.undo)}/undo`, {method: "POST"});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+      undone.set(b.dataset.undo, Date.now()); lines = applyUndone(lines); renderLines();
       toast(j.message); await loadLive();
       settleTiles();
     } catch (err) { b.disabled = false; b.textContent = "Undo"; toast("Couldn't undo it: " + err.message + ". Try again."); }
@@ -306,7 +317,7 @@ async function proof() {
 
 async function loadLive() {
   const [d, l, w, st] = await Promise.all([get(API + "/dashboard", 20000), get(API + "/lines", 20000), get(API + "/weather").catch(() => null), get(API + "/stats").catch(() => null)]);
-  lines = l.lines; reopenMin = l.reopenMinutes || 0; live = true; renderLines(); render(d); if (w) chart(w); if (st) edgeTrucks(st.trucks);
+  lines = applyUndone(l.lines); reopenMin = l.reopenMinutes || 0; live = true; renderLines(); render(d); if (w) chart(w); if (st) edgeTrucks(st.trucks);
   $("#reopen").textContent = reopenMin ? `On this public demo a line marked done reopens by itself after ${reopenMin} minutes.` : "";
   setStatus("live", "Live from IRIS: SCO KPIs and Issues as of now");
 }

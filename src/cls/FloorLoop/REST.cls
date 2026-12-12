@@ -171,7 +171,7 @@ ClassMethod PatchDone(key As %String, fpBefore As %String, sco As %DynamicObject
 						continue:$zconvert(l.key, "U")'=$zconvert(key, "U")
 						if done { do l.%Set("done", 1, "boolean")  set l.doneAt = sco.closed, l.sco = sco  do l.%Set("accepted", (sco.note [ "accepted the risk"), "boolean") }
 						else {
-							do l.%Set("done", 0, "boolean")  do l.%Set("accepted", 0, "boolean")  do l.%Set("doneAt", "", "null")  do l.%Set("sco", "", "null")
+							do l.%Set("done", 0, "boolean")  do l.%Set("accepted", 0, "boolean")  do l.%Set("doneAt", "", "null")  set n = $select($isobject(l.issues):l.issues.%Size(), 1:0), l.sco = {"open":(n), "total":(n)}
 							// SCO analyses the reopened Issues again: the page says so until the rebuilt list has the new options
 							if $isobject(l.analysis) { set l.analysis.status = "created"  do l.analysis.%Set("chosen", "", "null") }
 						}
@@ -603,11 +603,22 @@ ClassMethod DashboardJSON(fresh As %Boolean = 0) As %String
 	quit json
 }
 
+/// A line whose SCO issue analysis failed (it can race an Undo on a slow server) gets a new run, at most once a minute.
+ClassMethod HealAnalysis()
+{
+	set now = ..Now(), last = $get(^FloorLoop("healAt"))
+	quit:(last '= "")&&((now - last) < 60)
+	set ^FloorLoop("healAt") = now
+	job ##class(FloorLoop.Setup).Analyse()
+}
+
 ClassMethod WarmDash()
 {
 	lock +^FloorLoop("dashBuild"):0  else  quit
-	try { do ..DashboardJSON(1) } catch { }
+	try { do ..DashboardJSON(1)  kill ^FloorLoop("warmDashErr") } catch e { set ^FloorLoop("warmDashErr") = $zdatetime($horolog, 3)_" "_e.DisplayString() }
 	lock -^FloorLoop("dashBuild")
+	// the tiles changed, so the prints did too: lay out the dashboard print now, before anyone asks for it
+	do ..WarmPrint()
 }
 
 ClassMethod KPI(name As %String) As %Status
@@ -634,7 +645,9 @@ ClassMethod KpiValue(name As %String, expand As %String = "") As %DynamicAbstrac
 	kill %request.Data("expandDimension")
 	if expand'="" set %request.Data("expandDimension",1) = expand
 	// SCO 1.7.3's GetKpiValue zwrites %request to the current device; send that to /dev/null, keep the CSP redirect.
-	set io = $io, redir = ##class(%Device).ReDirectIO(), mn = ##class(%Device).GetMnemonicRoutine()
+	// A jobbed warm-up has no redirectable device: ReDirectIO() throws <FUNCTION> there.
+	set io = $io, redir = 0, mn = ""
+	try { set redir = ##class(%Device).ReDirectIO(), mn = ##class(%Device).GetMnemonicRoutine() } catch { }
 	open "/dev/null":"W":1
 	use "/dev/null"
 	try {
@@ -642,8 +655,7 @@ ClassMethod KpiValue(name As %String, expand As %String = "") As %DynamicAbstrac
 	} catch ex {
 		set v = {"error":(ex.DisplayString())}
 	}
-	if mn'="" { use io::("^"_mn) } else { use io }
-	do ##class(%Device).ReDirectIO(redir)
+	try { if mn'="" { use io::("^"_mn) } else { use io }  do ##class(%Device).ReDirectIO(redir) } catch { }
 	close "/dev/null"
 	kill %request.Data("expandDimension")
 	if save'="" set %request.Data("expandDimension",1) = save
@@ -679,13 +691,13 @@ ClassMethod Sheet() As %Status
 /// DPI-I-282: any saved IRIS BI dashboard as a PDF; every pivot widget is run now. ?name=Folder/Name.dashboard
 ClassMethod DashboardPDF() As %Status
 {
-	quit ..PrintPDF(##class(FloorLoop.BI.Print).Data($get(%request.Data("name",1))))
+	quit ..PrintPDF("dash", $get(%request.Data("name",1)))
 }
 
 /// A report built from widgets of any dashboards, in the order given, as a PDF (DPI-I-282: organise widgets on one list or several, print it).
 ClassMethod ReportPDF() As %Status
 {
-	quit ..PrintPDF(##class(FloorLoop.BI.Print).Report($get(%request.Data("w",1)), $get(%request.Data("title",1))))
+	quit ..PrintPDF("report", $get(%request.Data("w",1)), $get(%request.Data("title",1)))
 }
 
 ClassMethod ReportData() As %Status
@@ -703,14 +715,49 @@ ClassMethod Dashboards() As %Status
 	quit $$$OK
 }
 
-ClassMethod PrintPDF(data As %DynamicObject) As %Status
+/// Running every widget takes many seconds on the small demo server, so a print is made once and served again until an SCO
+/// Issue changes (its stamp says when its widgets ran). A print waits for a cube rebuild after a Done to finish first.
+ClassMethod PrintPDF(kind As %String, a As %String, b As %String = "") As %Status
 {
-	if data.error'="" { set %response.ContentType = "application/json", %response.Status = $select(data.report:"400 Bad Request", 1:"404 Not Found")  write data.%ToJSON()  quit $$$OK }
+	set c = ..PrintFile(kind, a, b)
+	if $listget(c, 3) '= "" { set data = {}.%FromJSON($listget(c, 3)), %response.ContentType = "application/json", %response.Status = $select(data.report:"400 Bad Request", 1:"404 Not Found")  write data.%ToJSON()  quit $$$OK }
 	set %response.ContentType = "application/pdf", %response.CharSet = "", %response.NoCharSetConvert = 1
-	do %response.SetHeader("Content-Disposition", "inline; filename="_$translate($piece(data.name,".",1),"/ ","--")_".pdf")
-	set file = ..DashboardFile(data.%ToJSON(), $get(%request.Data("name",1))_"|"_$get(%request.Data("w",1))_"|"_$get(%request.Data("title",1)))
-	set s = ##class(%Stream.FileBinary).%New()  do s.LinkToFile(file)  do s.OutputToDevice()
+	do %response.SetHeader("Content-Disposition", "inline; filename="_$listget(c, 4)_".pdf")
+	set s = ##class(%Stream.FileBinary).%New()  do s.LinkToFile($listget(c, 2))  do s.OutputToDevice()
 	quit $$$OK
+}
+
+/// $listbuild(fingerprint, file, error JSON, file name)
+ClassMethod PrintFile(kind As %String, a As %String, b As %String = "") As %List
+{
+	set key = kind_"|"_a_"|"_b, h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(key))
+	set c = $get(^FloorLoop("printCache", h))
+	if ($listget(c, 1) '= ..Fingerprint(0)) || '##class(%File).Exists($listget(c, 2)) {
+		// one process lays out a given print at a time; the others wait for it and get its file
+		lock +^FloorLoop("dashPdfBuild", h):50
+		set ok = $test
+		try {
+			set c = $get(^FloorLoop("printCache", h))
+			if ($listget(c, 1) '= ..Fingerprint(0)) || '##class(%File).Exists($listget(c, 2)) {
+				for i=1:1:25 { quit:'..Building()  hang 1 }
+				set fp = ..Fingerprint(0), stale = ..Building()
+				set data = $select(kind="dash":##class(FloorLoop.BI.Print).Data(a), 1:##class(FloorLoop.BI.Print).Report(a, b))
+				if data.error '= "" { set c = $listbuild("", "", data.%ToJSON()) }
+				else {
+					set c = $listbuild(fp, ..DashboardFilePy(data.%ToJSON(), key), "", $translate($piece(data.name,".",1),"/ ","--"))
+					set:'stale ^FloorLoop("printCache", h) = c
+				}
+			}
+		} catch e { lock:ok -^FloorLoop("dashPdfBuild", h)  throw e }
+		lock:ok -^FloorLoop("dashPdfBuild", h)
+	}
+	quit c
+}
+
+/// After a reset or a start: lay out the default dashboard print, so the first click on "print it" is quick.
+ClassMethod WarmPrint()
+{
+	try { do ..PrintFile("dash", "")  do ..PrintFile("dash", "FloorLoop/Sam.dashboard") } catch { }
 }
 
 /// The same data as JSON: the widgets, their MDX and the cells the PDF prints.
@@ -722,22 +769,10 @@ ClassMethod DashboardData() As %Status
 	quit $$$OK
 }
 
-/// The PDF of these widget values, laid out for this request: its stamp says when the widgets ran, so it is never reused.
-ClassMethod DashboardFile(json As %String, name As %String = "") As %String
-{
-	set h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(name))
-	// one process lays out a given print at a time; the others wait for it
-	lock +^FloorLoop("dashPdfBuild", h):25
-	set ok = $test
-	try { set f = ..DashboardFilePy(json) } catch e { lock:ok -^FloorLoop("dashPdfBuild", h)  throw e }
-	lock:ok -^FloorLoop("dashPdfBuild", h)
-	quit f
-}
-
-ClassMethod DashboardFilePy(json As %String) As %String [ Language = python ]
+ClassMethod DashboardFilePy(json As %String, key As %String = "") As %String [ Language = python ]
 {
 import json as J, floorloop.pdf as P
-return P.dashboard(J.loads(json))
+return P.dashboard(J.loads(json), key)
 }
 
 ClassMethod Labels() As %Status
