@@ -31,11 +31,14 @@ async function line(key, g) {
   if (l.error) { main.innerHTML = `<h1>${l.error === "server" ? "Server error" : "No such line"}</h1><p class="d">${esc(l.message)}</p>`; return; }
   const risk = l.done && (l.accepted || /accepted the risk/.test(l.sco?.note || ""));
   if (l.done) { main.innerHTML = `<div class="kind">${risk ? "Risk accepted, nothing fixed" : "Done"} \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}${(l.acted || []).map(a => " " + esc(a.message || "")).join("")}</p><button class="btn ghost" id="undo">Undo: put it back on the list</button><div class="after" id="after"></div>`; undoBtn(key, g); return; }
+  // SCO's issue analysis is still listing the options (just raised, or put back by Undo): read the line again shortly
+  const busy = !!(l.analysis && ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"].includes(l.analysis.status));
+  if (busy) setTimeout(() => { if (g === gen) line(key, g); }, 5000);
   if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
   main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}${l.do ? `<p class="do">${esc(l.do)}</p><details class="why"><summary>Why, and the numbers</summary><p class="d">${esc(l.detail)}</p></details>` : `<p class="d">${esc(l.detail)}</p>`}${optsHTML(l, "m")}
     <label class="sr" for="who">Your name for SCO's record</label><input id="who" class="note" maxlength="30" autocomplete="name" placeholder="Your name (optional)" value="${esc(savedWho())}">
     <label class="sr" for="note">Note for SCO</label><input id="note" class="note" maxlength="200" placeholder="Note for SCO (optional)">
-    <button class="btn big" id="done">Mark done</button><div class="after" id="after"></div>`;
+    <button class="btn big" id="done"${busy ? ` disabled title="Waiting for SCO's issue analysis to list the options"` : ""}>Mark done</button><div class="after" id="after"></div>`;
   document.getElementById("done").onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026"; const typed = document.getElementById("note").value.trim(), who = document.getElementById("who").value.trim(); try { localStorage.setItem("fl-who", who); } catch {}
     try {

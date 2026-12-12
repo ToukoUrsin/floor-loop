@@ -135,7 +135,7 @@ In an IRIS terminal in the SC namespace (`docker compose exec iris iris session 
 do ##class(FloorLoop.Setup).Verify()
 ```
 
-It prints one line per check and ends with `ALL OK`: the dataset in `SC_Data`, the stored weather, the seven cubes with their fact counts, the eleven KPIs with their values, the open Issues per issue KPI (4, 1, 7, 62, 24 and 1 on the contest data), the SCO issue analyses, the BI dashboard, the eight production items and the four web applications.
+It prints one line per check and ends with `ALL OK`: the dataset in `SC_Data`, the stored weather, the seven cubes with their fact counts, the eleven KPIs with their values, the open Issues per issue KPI (4, 1, 7, 62, 24 and 1 on the contest data), the SCO issue analyses, the BI dashboard, the nine production items and the four web applications.
 
 ### Weather
 
