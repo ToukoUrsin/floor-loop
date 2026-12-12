@@ -6,6 +6,11 @@
 
 **Videos:** a walkthrough of the live app and SCO's own screens (3:14), and a film (1:31). Both go up on YouTube on 12 December 2026; the links land here.
 
+**Five minutes on the live demo:**
+- Line 1, pick *B Order from Harvest Hollow Nut Co.* and tap **Done**: SCO's issue workflow closes the Issue with your note, and an Open purchase order appears in SCO's `SC_Data.PurchaseOrder` (linked on the done line, in SCO's own data API). **Undo** deletes it.
+- A Monday truck line: carton temperature, dock dew point, and how many hours to keep the wrap on.
+- SCO's Workflow inbox and Message Viewer (sign in as `judge` / `floorloop`): one task per open line, and the BPL behind each one in Visual Trace.
+
 ![Floor Loop on a phone and on a desktop](docs/floor-loop.png)
 
 ## Try it in three minutes
