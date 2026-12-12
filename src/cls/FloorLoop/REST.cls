@@ -612,7 +612,19 @@ ClassMethod DashboardData() As %Status
 	quit $$$OK
 }
 
-ClassMethod DashboardFile(json As %String) As %String [ Language = python ]
+/// The PDF of these widget values: made once per distinct content (the demo image makes the default one at build time)
+ClassMethod DashboardFile(json As %String) As %String
+{
+	set h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(json)), f = $get(^FloorLoop("dashPdf", h))
+	if (f '= "") && ##class(%File).Exists(f) quit f
+	set f = ..DashboardFilePy(json)
+	// keep it under its own name: the next print of the same content is instant
+	set keep = $piece(f, ".pdf", 1)_"-"_$translate($extract(h, 1, 16), "/+=", "_-")_".pdf"
+	if ##class(%File).CopyFile(f, keep) { set ^FloorLoop("dashPdf", h) = keep, f = keep }
+	quit f
+}
+
+ClassMethod DashboardFilePy(json As %String) As %String [ Language = python ]
 {
 import json as J, floorloop.pdf as P
 return P.dashboard(J.loads(json))
