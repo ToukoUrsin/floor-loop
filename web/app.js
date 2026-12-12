@@ -202,6 +202,7 @@ async function doDone(key, note, option, b) {
 
 // ---- the moment: line 1, big, with SCO's options; after Done it lists what SCO did, as SCO records it
 let heroKey = null;
+const shownSteps = new Map();   // key -> receipt steps already drawn (only new ones animate in)
 const heroTrace = new Map();   // key -> Visual Trace link of the line's issue analysis
 function heroLine() {
   const x = heroKey && lines.find(l => l.key === heroKey); if (x) return x;
@@ -237,12 +238,14 @@ function renderMoment() {
   }
   // done, or Done sent and SCO still working
   const sco = l.sco || {}, acts = l.acted || [], po = acts.filter(x => x.kind === "po"), hold = acts.filter(x => x.kind === "hold");
-  const chosen = a.chosen || picked.get(l.key)?.option || (/option ([A-Z])\b/.exec(sco.note || "") || [])[1] || "";
+  const chosen = (/^([A-Z])\b/.exec(String(a.chosen || "")) || [])[1] || picked.get(l.key)?.option || (/option ([A-Z])\b/.exec(sco.note || "") || [])[1] || "";
   const oname = p ? p.oname : ((a.options || []).find(x => x.n === chosen)?.name || picked.get(l.key)?.oname || "");
   const stock = /^(Order from|Pull|Ship the in-date)/.test(oname);
   const D = "/api/SC/scdata/v1";
   const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
-  const step = (ok, html) => `<li class="${ok ? "ok" : "wait"}"><i aria-hidden="true"></i><span>${html}</span></li>`;
+  const seen = shownSteps.get(l.key) || new Set(); let si = 0;
+  const step = (ok, html) => { const id = (ok ? "ok" : "wait") + (si++); const fresh = !seen.has(id); seen.add(id); return `<li class="${ok ? "ok" : "wait"}${fresh ? " fresh" : ""}"><i aria-hidden="true"></i><span>${html}</span></li>`; };
+  shownSteps.set(l.key, seen);
   const steps = [
     step(!p, p ? `Sending ${oname ? `<b>${esc(oname)}</b>` : "your pick"} to SCO's issue workflow\u2026` : `SCO's issue workflow took ${chosen ? `option <b>${esc(chosen)}</b>` : "the pick"}${oname ? `: ${esc(oname.replace(/\.$/, ""))}` : ""}${accepted(l) ? " (risk accepted: nothing fixed)" : ""}.`),
     p ? "" : step(true, `SCO closed ${sco.total === 1 ? "the Issue" : `all ${sco.total} Issues`}${sco.note ? ` with the note \u201c${esc(sco.note)}\u201d` : ""}${doneBy ? ` (by ${esc(doneBy)}, ${esc(doneWhen(l.doneAt))})` : l.doneAt ? ` (${esc(doneWhen(l.doneAt))})` : ""}. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SC_Data.Issue</a>`),
