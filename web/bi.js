@@ -51,5 +51,20 @@ $("#rpdf").addEventListener("click", e => { if (!items.some(x => x !== "|")) e.p
   $("#src").textContent = "The server didn't answer. Reload to try again.";
 })();
 
+// right after a Done, IRIS BI rebuilds the cubes behind the dashboard for a few seconds: a widget then says so; load the dashboard again until it is back
+(() => {
+  const fr = document.querySelector("#frame iframe"), box = $("#frame"), wait = box && box.querySelector(".wait"); if (!fr) return;
+  let tries = 0, timer = 0;
+  const check = () => {
+    let txt = ""; try { txt = fr.contentDocument && fr.contentDocument.body ? fr.contentDocument.body.innerText : ""; } catch { return; }
+    if (/currently being rebuilt/i.test(txt) && tries < 8) {
+      tries++; clearInterval(timer);
+      if (wait) wait.textContent = "IRIS BI is rebuilding a cube after the last Done (a few seconds); loading the dashboard again\u2026";
+      box.classList.remove("ready"); setTimeout(() => { fr.src = fr.src; }, 5000);
+    }
+  };
+  fr.addEventListener("load", () => { clearInterval(timer); let n = 0; timer = setInterval(() => { check(); if (++n > 20) clearInterval(timer); }, 1500); });
+})();
+
 // a printed dashboard runs every widget first: say so on the button while the new tab loads
 document.addEventListener("click", e => { const a = e.target.closest('a[href*="dashboard.pdf"], a[href*="report.pdf"]'); if (!a || a.getAttribute("aria-disabled") === "true") return; const t = a.textContent; a.textContent = "Running every widget\u2026 (about 10 s)"; setTimeout(() => { a.textContent = t; }, 12000); });

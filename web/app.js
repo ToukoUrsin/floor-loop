@@ -32,7 +32,7 @@ function headline() {
   const open = k => lines.filter(l => l.kind === k && !l.done);
   // counts are what is left to do; the lines already done are named, so the totals on the cards below still add up
   // a line closed on an option that fixes nothing (wait, say nothing) is decided, not done: it is named apart
-  const dn = k => { const d = lines.filter(l => l.kind === k && l.done), a = d.filter(accepted).length, n = d.length - a, p = [n && `${n} done`, a && `${a} risk accepted`].filter(Boolean); return p.length ? ` (${p.join(", ")})` : ""; };
+  const dn = k => { const d = lines.filter(l => l.kind === k && l.done), a = d.filter(accepted).length, n = d.length - a, p = [n && `${n} done`, a && `${a} closed with the risk accepted`].filter(Boolean); return p.length ? ` (${p.join(", ")})` : ""; };
   const s = open("supplier").length, st = open("store").length, lo = open("lot").length, tr = open("truck").length, dm = open("damp")[0], la = open("late")[0];
   const today = [s && `call ${pl(s, "supplier")}${dn("supplier")}`, st && `${s ? "" : "call "}${pl(st, "store")}${dn("store")}`].filter(Boolean).join(" and ");
   const parts = [today, la && la.facts.fromStock && `ship ${pl(la.facts.fromStock, "late order")}`, lo && `pull lots of ${pl(lo, "item")}${dn("lot")}`].filter(Boolean);

@@ -35,7 +35,7 @@ async function line(key, g) {
   main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}${l.do ? `<p class="do">${esc(l.do)}</p><details class="why"><summary>Why, and the numbers</summary><p class="d">${esc(l.detail)}</p></details>` : `<p class="d">${esc(l.detail)}</p>`}${optsHTML(l, "m")}
     <label class="sr" for="who">Your name for SCO's record</label><input id="who" class="note" maxlength="30" autocomplete="name" placeholder="Your name (optional)" value="${esc(savedWho())}">
     <label class="sr" for="note">Note for SCO</label><input id="note" class="note" maxlength="200" placeholder="Note for SCO (optional)">
-    <button class="btn big" id="done">Done</button><div class="after" id="after"></div>`;
+    <button class="btn big" id="done">Mark done</button><div class="after" id="after"></div>`;
   document.getElementById("done").onclick = async e => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026"; const typed = document.getElementById("note").value.trim(), who = document.getElementById("who").value.trim(); try { localStorage.setItem("fl-who", who); } catch {}
     try {
@@ -43,7 +43,7 @@ async function line(key, g) {
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
       b.textContent = "Done \u2713"; document.getElementById("after").innerHTML = `${esc(`Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} with the note: ${[j.note, typed].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`)} <button class="btn ghost" id="undo">Undo</button>`; document.getElementById("note").disabled = true; main.querySelectorAll(".opts input").forEach(i => { i.disabled = true; }); undoBtn(key, g);
-    } catch (err) { b.disabled = false; b.textContent = "Done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
+    } catch (err) { b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
   };
 }
 // a Done tapped by mistake: the line goes back on the list and SCO raises its Issue again
