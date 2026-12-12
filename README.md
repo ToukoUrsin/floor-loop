@@ -4,7 +4,7 @@
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
-**Videos:** a walkthrough of the live app and SCO's own screens (2:53), and a film (1:31). Both go up on YouTube on 12 December 2026; the links land here.
+**Videos:** a walkthrough of the live app and SCO's own screens (2:55), and a film (1:31). Both go up on YouTube on 12 December 2026; the links land here.
 
 ![Floor Loop on a phone and on a desktop](docs/floor-loop.png)
 
@@ -169,7 +169,7 @@ Base path `/api/floorloop`, JSON unless noted.
 | Docker | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) | + |
 | IPM package | [module.xml](module.xml); check with `do ##class(FloorLoop.Setup).Verify()` | + |
 | Online Demo | https://hk-holiday-rush-supply-ch.fly.dev | + |
-| Video on YouTube | A walkthrough (2:53): the list, Done closing an SCO Issue through SCO's issue workflow, the Issue in SCO's data API, Message Viewer and Visual Trace, the Workflow inbox, the floor sheet, the phone page and the BI dashboard PDF; and a film (1:31). Links at the top | + |
+| Video on YouTube | A walkthrough (2:55): the list, Done closing an SCO Issue through SCO's issue workflow, the Issue in SCO's data API, Message Viewer and Visual Trace, the Workflow inbox, the floor sheet, the phone page and the BI dashboard PDF; and a film (1:31). Links at the top | + |
 | Implement a Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/dashboard.pdf` prints the pivot and KPI widgets of any IRIS BI dashboard, and the report builder on the IRIS BI page puts widgets from any dashboards on your own list and pages and prints it ([above](#community-idea-pdf-reports-for-iris-bi)) | + |
 
 ## Project layout
