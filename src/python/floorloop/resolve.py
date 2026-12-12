@@ -221,8 +221,22 @@ def item(raw):
         out["didYouMean"] = [{"uid": p["uid"], "name": p["name"]} for p in best][:6]
         out["message"] = "%s matches %d items: %s." % (s, len(out["didYouMean"]), "; ".join(d["name"] for d in out["didYouMean"]))
         return out
-    out["message"] = "CrunchCo's Harrisburg DC doesn't stock anything called %s. It carries %d items, e.g. %s." % (
-        s[:40], len(prods), ", ".join(p["name"] for p in prods[:3]))
+    # a typo ("truffels", "candy cains"): every typed word close to a word of one name
+    import difflib
+    near = []
+    for p in prods:
+        nt = [n for n in _tok(p["name"]) if n not in STOP]
+        r = [max((difflib.SequenceMatcher(None, t, n).ratio() for n in nt), default=0) for t in q]
+        if r and min(r) >= 0.75:
+            near.append((-sum(r), not p["uid"].startswith("PART"), p))
+    near.sort(key=lambda x: (x[0], x[1], x[2]["uid"]))
+    if near:
+        out["didYouMean"] = [{"uid": p["uid"], "name": p["name"]} for _, _, p in near][:3]
+        out["message"] = "No item called %s. Did you mean %s?" % (s[:40], " or ".join(d["name"] for d in out["didYouMean"]))
+        return out
+    stock = [p for p in prods if p["uid"].startswith("PART")]
+    out["message"] = "CrunchCo's Harrisburg DC doesn't stock anything called %s. It stocks %d items, e.g. %s." % (
+        s[:40], len(stock), ", ".join(p["name"] for p in stock[:3]))
     return out
 
 
