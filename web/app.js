@@ -141,6 +141,17 @@ async function settleTiles() {
     try { const d = await get(API + "/dashboard", 20000); if (!d.building) { render(d); return; } } catch {}
   }
 }
+// an option that changes stock (order from the backup, pull the lots) is carried out by SCO's issue workflow a few seconds
+// after the Done: read the list again until the line shows the purchase order or the holds
+async function settleActed(key, option) {
+  const l = lines.find(x => x.key === key), o = (l?.analysis?.options || []).find(x => x.n === (option || "A"));
+  if (!o || !/^(Order from|Pull|Ship the in-date)/.test(o.name)) return;
+  for (let i = 0; i < 10; i++) {
+    await new Promise(r => setTimeout(r, 1500));
+    try { await loadLive(); } catch {}
+    if ((lines.find(x => x.key === key)?.acted || []).length) return;
+  }
+}
 $("#lines").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.more) { expanded.add(b.dataset.more); renderLines(); return; }
@@ -175,6 +186,7 @@ $("#lines").addEventListener("click", async e => {
       await loadLive();
       // the IRIS BI cube behind the KPI tile rebuilds in the background: read the tiles once more when it is done
       settleTiles();
+      settleActed(key, option);
     } catch (err) { b.disabled = false; b.textContent = "Done"; toast("Couldn't close it: " + err.message + ". Try again."); }
   }
 });
