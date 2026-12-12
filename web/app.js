@@ -152,12 +152,12 @@ async function settleTiles() {
 }
 // an option that changes stock (order from the backup, pull the lots) is carried out by SCO's issue workflow a few seconds
 // after the Done: read the list again until the line shows the purchase order or the holds
-async function settleActed(key, option) {
-  const l = lines.find(x => x.key === key), o = (l?.analysis?.options || []).find(x => x.n === (option || "A"));
-  if (!o || !/^(Order from|Pull|Ship the in-date)/.test(o.name)) return;
-  for (let i = 0; i < 10; i++) {
+// (only the list: the KPI tiles can be slow while the cubes rebuild after a Done)
+async function settleActed(key, oname) {
+  if (!/^(Order from|Pull|Ship the in-date)/.test(oname || "")) return;
+  for (let i = 0; i < 20; i++) {
     await new Promise(r => setTimeout(r, 1500));
-    try { await loadLive(); } catch {}
+    try { const l = await get(API + "/lines", 20000); lines = applyUndone(l.lines); renderLines(); } catch {}
     if ((lines.find(x => x.key === key)?.acted || []).length) return;
   }
 }
@@ -184,6 +184,7 @@ $("#lines").addEventListener("click", async e => {
   }
   if (b.dataset.done) {
     const key = b.dataset.done, note = b.closest("li").querySelector("input.note")?.value || "", option = pickedOpt(b.closest("li"));
+    const oname = ((lines.find(x => x.key === key)?.analysis?.options || []).find(x => x.n === (option || "A")) || {}).name || "";
     b.disabled = true; b.textContent = live ? "Closing\u2026" : "Waiting for IRIS\u2026";
     try {
       await waitLive();
@@ -192,10 +193,10 @@ $("#lines").addEventListener("click", async e => {
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       drafts.delete(key);
       toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${[j.note, note].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`);
-      await loadLive();
+      await loadLive().catch(() => {});
       // the IRIS BI cube behind the KPI tile rebuilds in the background: read the tiles once more when it is done
       settleTiles();
-      settleActed(key, option);
+      settleActed(key, oname);
     } catch (err) { b.disabled = false; b.textContent = "Done"; toast("Couldn't close it: " + err.message + ". Try again."); }
   }
 });
