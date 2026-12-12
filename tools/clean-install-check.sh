@@ -1,0 +1,45 @@
+#!/bin/bash
+# The clean-install check: a fresh clone, docker compose up, Verify(), the REST API, one Done that raises a purchase
+# order in SCO, and the store-call backtest rerun from the contest CSVs. Prints a log; logs/clean-install.txt is its last run.
+# usage: tools/clean-install-check.sh            (from the repo root; needs Docker with Compose, curl, python3)
+set -euo pipefail
+B=${FLOORLOOP_URL:-http://localhost:52773}
+echo "== commit $(git rev-parse --short HEAD 2>/dev/null || cat .commit 2>/dev/null || echo unknown), $(date -u +%FT%TZ), $(uname -sm), $(nproc) cores"
+echo "== files: $(git ls-files 2>/dev/null | wc -l || true); csv in the repo: $( (git ls-files 2>/dev/null || find . -type f) | grep -ci '\.csv$' || true)"
+echo "== docker compose up -d --build"
+t0=$(date +%s); docker compose up -d --build >/tmp/fl-build.log 2>&1 || { tail -50 /tmp/fl-build.log; exit 1; }
+echo "   built and started in $(( $(date +%s) - t0 )) s"
+echo "== wait for Floor Loop"
+for i in $(seq 1 180); do if curl -sf -m 5 "$B/api/floorloop/health"; then echo; break; fi; sleep 5; done
+echo "   up after $(( $(date +%s) - t0 )) s"
+echo "== Verify()"
+printf 'do ##class(FloorLoop.Setup).Verify()\nhalt\n' | docker compose exec -T iris iris session IRIS -U SC | tee /tmp/fl-verify.txt
+grep -q "ALL OK" /tmp/fl-verify.txt
+echo "== REST API"
+curl -sf "$B/api/floorloop/fefo/candy%20canes" | head -c 400; echo
+curl -sf "$B/api/floorloop/lot/LOT%20b271d9a8" | tee /tmp/fl-lot.json | head -c 300; echo
+grep -q '"verdict": *"DON' /tmp/fl-lot.json
+echo "== Done with option B on line C-SUP-0002"
+for i in $(seq 1 60); do
+  S=$(curl -sf "$B/api/floorloop/lines" | python3 -c "import json,sys; l=[x for x in json.load(sys.stdin)['lines'] if x['key']=='C-SUP-0002'][0]; print((l.get('analysis') or {}).get('status'))")
+  [ "$S" = "workflow" ] && break; sleep 5
+done
+echo "   SCO issue analysis: $S"
+curl -sf -X POST -H 'Content-Type: application/json' -d '{"option":"B","note":"clean-install check","who":"check"}' "$B/api/floorloop/lines/C-SUP-0002/done" | head -c 400; echo
+for i in $(seq 1 30); do
+  P=$(curl -sf "$B/api/floorloop/lines" | python3 -c "import json,sys; l=[x for x in json.load(sys.stdin)['lines'] if x['key']=='C-SUP-0002'][0]; print(json.dumps([a for a in l.get('acted') or [] if a.get('kind')=='po']))")
+  [ "$P" != "[]" ] && break; sleep 3
+done
+echo "   purchase order in SCO: $P"; [ "$P" != "[]" ]
+echo "== store-call backtest, rerun from the contest CSVs"
+bash analysis/get_dataset.sh
+python3 analysis/promise_backtest.py analysis/dataset /tmp/fl-bt.json
+python3 - <<'EOF'
+import json
+a, b = json.load(open("analysis/promise_backtest.json")), json.load(open("/tmp/fl-bt.json"))
+for k in ("mc", "rule_slack"):
+    x, y = a["point"][k]["miss_prec_top20pct"], b["point"][k]["miss_prec_top20pct"]
+    print("  ", k, round(100 * x, 1), "->", round(100 * y, 1)); assert abs(x - y) < 1e-9
+print("   backtest reproduced")
+EOF
+echo "== ALL CHECKS PASSED"
