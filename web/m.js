@@ -74,7 +74,7 @@ async function list(g) {
   if (g !== gen) return;
   if (j.error) { main.innerHTML = `<h1>Server error</h1><p class="d">${esc(j.message)}</p>`; return; }
   const ls = j.lines || [], open = ls.filter(l => !l.done).length;
-  const row = l => `<li${l.done ? ' class="done"' : ""}><a href="#l=${encodeURIComponent(l.key)}"><span class="n">${l.n}</span><span class="tt"><span class="kind ${l.kind}">${KIND[l.kind]}${l.done ? " \u00b7 closed" : ""}</span>${esc(l.title)}</span><span class="m">${esc(l.atStakeText || "")}</span></a></li>`;
+  const row = l => `<li${l.done ? ' class="done"' : ""}><a href="#l=${encodeURIComponent(l.key)}"><span class="n">${l.n}</span><span class="tt"><span class="kind ${l.kind}">${KIND[l.kind]}${l.done ? " \u00b7 closed" : ""}</span>${esc(l.title)}</span><span class="amt">${esc(l.atStakeText || "")}</span></a></li>`;
   const sec = (w, h) => { const s = ls.filter(l => l.when === w); return s.length ? `<h2>${h}</h2><ol class="mlist">${s.map(row).join("")}</ol>` : ""; };
   main.innerHTML = `<div class="kind">Floor Loop \u00b7 CrunchCo DC</div><h1>${open} lines open</h1><p class="d">Tap a line to see what to do and mark it done. <a href="./">Full page</a></p>${sec("today", "Today, Fri 11 Dec")}${sec("monday", "Monday 14 Dec")}`;
 }
