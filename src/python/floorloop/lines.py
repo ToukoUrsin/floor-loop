@@ -123,7 +123,8 @@ def build(host=""):
         lines.append(_line("P-" + pid, "lot", "today", "%s: pull %s (%s units)" % (names.get(pid, pid), _n(len(items), "lot"), "{:,}".format(int(units))),
                            "Stores need 21 days of shelf life, so these must not ship: %s. %s" % (bad, ship),
                            sum(money.value(pid, l["quantity"]) for l, _ in items), [i for _, i in items], [l["uid"] for l, _ in items],
-                           {"lots": len(items), "units": units, "shipFrom": nxt["lotNumber"] if nxt else None},
+                           {"lots": len(items), "units": units, "shipFrom": nxt["lotNumber"] if nxt else None,
+                            "expired": sum(1 for l, _ in items if _exp(l["expirationDate"], today) == "expired")},
                            ("Take %s off the pick face; ship lot %s instead." % ("it" if len(items) == 1 else "them", nxt["lotNumber"])) if nxt else "Take them off the pick face; no lot of this item can ship, so reorder."))
     # 4. the damp spell (Monday)
     dp = {r["site"]: r for r in db.q("SELECT site, title, detail, atStake, hours, maxRH, maxDewC, indoorRH, spellFrom FROM FloorLoop_Data.Damp")}

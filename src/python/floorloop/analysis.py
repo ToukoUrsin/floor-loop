@@ -65,8 +65,7 @@ def _options(l):
     if k == "lot":
         return [_opt("A", "Pull the lots, ship %s instead" % f.get("shipFrom") if f.get("shipFrom") else "Pull the short-dated lots", do, 1, 0, None,
                      "Stores need 21 days of shelf life on arrival."),
-                _opt("B", "Ship them anyway", "Leave the lots on the pick face.", 0, round(stake, 2), None,
-                     "Stores can refuse cases with under 21 days left: %s of stock." % st)]
+                _lot_b(f, stake, st)]
     if k == "damp":
         return [_opt("A", "Keep the dock doors shut", do, 1, 0, None, "%s at 85%% RH or more." % _plural(f.get("hours"), "hour")),
                 _opt("B", "Work the dock as usual", "Open doors and stage stock by them as on a dry day.", 0, round(stake, 2), None,
@@ -78,6 +77,20 @@ def _options(l):
                 _opt("B", "Unwrap at once", "Take the wrap off on arrival as usual.", 0, None, 0,
                      "Water may form on the cold outer cartons: %s of stock on this truck is exposed, not all of it lost." % st)]
     return [_opt("A", "Do what the line says", do, 1, 0)]
+
+
+def _lot_b(f, stake, st):
+    """Shipping an expired lot is never an option: all expired, B is not feasible (SCO keeps it, the page hides it);
+    some expired, B ships only the in-date ones."""
+    n, ex = int(f.get("lots") or 0), int(f.get("expired") or 0)
+    if n and ex >= n:
+        return _opt("B", "Ship them anyway", "Leave the lots on the pick face.", 0, round(stake, 2), None,
+                    "Not possible: %s past %s date." % ("the lot is" if n == 1 else "every one of these lots is", "its" if n == 1 else "its"), 0)
+    if ex:
+        return _opt("B", "Ship the in-date ones anyway", "Pull only the %s past %s date; leave the rest on the pick face." % (_plural(ex, "lot"), "its" if ex == 1 else "their"),
+                    0, None, None, "Stores can refuse cases with under 21 days left; expired lots never ship.")
+    return _opt("B", "Ship them anyway", "Leave the lots on the pick face.", 0, round(stake, 2), None,
+                "Stores can refuse cases with under 21 days left: %s of stock." % st)
 
 
 def _supplier(l, do):
