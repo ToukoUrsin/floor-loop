@@ -11,7 +11,8 @@ const KIND = {supplier: "Call supplier", store: "Call store", late: "Late orders
 const STAKE = {supplier: "late cargo at purchase price, plus the store orders waiting for a part the DC is short of",
   store: "value of the store orders", late: "value of the late orders to ship now or to confirm", lot: "stock at purchase price", damp: "stock arriving during the damp spell, at purchase price", truck: "cargo at purchase price"};
 let live = false, snap = null, lines = [], filter = "all", reopenMin = 0;
-const expanded = new Set();   // kinds whose long tail the reader opened
+const expanded = new Set();
+const openRows = new Set();   // lines the reader opened   // kinds whose long tail the reader opened
 const SHOW = 3;               // lines shown per kind before "Show N more"
 
 async function get(path, ms = 6000) {
@@ -44,14 +45,14 @@ function render(d) {
   const damp = lines.find(l => l.kind === "damp");
   const rh = one(d, "FloorLoopRHAlarmTrucks"), stores = lines.filter(l => l.kind === "store" && (!l.done || accepted(l))).length;
   const tiles = [
-    ["FloorLoopSuppliersToCall", one(d, "FloorLoopSuppliersToCall"), "suppliers to call: a late truck with a part the DC is short of, or two or more late trucks", true],
-    ["FloorLoopSupplierLate", pooled(d, "FloorLoopSupplierLate") + "%", (() => { const v = kv(d, "FloorLoopSupplierLate"); let r = 0, b = 0; v.forEach(x => { r += x.details?.rawValue || 0; b += x.details?.baseValue || 0; }); return `of supplier deliveries arrived after the agreed date (${fmtN(r)} of ${fmtN(b)}, from the KPI's raw and base values; SCO's own KPI view rounds the share up)`; })(), false],
+    ["FloorLoopSuppliersToCall", one(d, "FloorLoopSuppliersToCall"), "suppliers to call", true],
+    ["FloorLoopSupplierLate", pooled(d, "FloorLoopSupplierLate") + "%", (() => { const v = kv(d, "FloorLoopSupplierLate"); let r = 0, b = 0; v.forEach(x => { r += x.details?.rawValue || 0; b += x.details?.baseValue || 0; }); return `of supplier deliveries came after the agreed date (${fmtN(r)} of ${fmtN(b)})`; })(), false],
     ["FloorLoopPromisesAtRisk", one(d, "FloorLoopPromisesAtRisk"), `store orders likely to miss the date (at ${pl(stores, "store")})`, true],
     ["FloorLoopLateOrders", one(d, "FloorLoopLateOrders"), "store orders already past the date", false],
     ["FloorLoopLotsToPull", one(d, "FloorLoopLotsToPull"), "lots that must not ship", true],
-    ["FloorLoopExpiringPct", pooled(d, "FloorLoopExpiringPct") + "%", "of stock can't ship: 21 days or fewer to its expiry date, counted in calendar days from Fri 11 Dec", false],
+    ["FloorLoopExpiringPct", pooled(d, "FloorLoopExpiringPct") + "%", "of stock can't ship: 21 days or fewer to expiry", false],
     ["FloorLoopDampAir", damp ? damp.facts.hours + " h" : "0 h", damp ? `of damp air ahead from ${fmtT(damp.facts.from)}` : "no damp spell ahead", !!(damp && !damp.done)],
-    ["FloorLoopTrucksToHold", one(d, "FloorLoopTrucksToHold"), `trucks to keep wrapped; a plain RH > 80% rule flags ${rh} of the trucks on the road`, true],
+    ["FloorLoopTrucksToHold", one(d, "FloorLoopTrucksToHold"), `trucks to keep wrapped Monday (an RH > 80% alarm flags ${rh})`, true],
   ];
   $("#kpis").innerHTML = tiles.map(([k, v, l, hot]) => `<div class="kpi${hot && v && v !== "0 h" ? " hot" : ""}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="k">${k.replace("FloorLoop", "FloorLoop<wbr>")}</div></div>`).join("");
   const share = x => x.details && x.details.baseValue ? 100 * x.details.rawValue / x.details.baseValue : x.value;
@@ -80,7 +81,10 @@ function optsHTML(l, id) {
   return `<div class="opts" role="radiogroup" aria-label="Options from SCO's issue analysis for this line"><span class="ol">Options from SCO's issue analysis</span>${o.map(x => `<label class="opt" title="${esc([x.description, x.data].filter(Boolean).join(" "))}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${(drafts.get(id)?.option ? drafts.get(id).option === x.n : x.recommended) ? " checked" : ""}><b>${esc(x.n)}</b> <span class="on">${esc(x.name)}</span>${x.recommended ? ' <span class="c">recommended</span>' : ""}${lead(x.data) ? ` <span class="od">${esc(lead(x.data))}</span>` : !x.recommended && x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
 }
 // when the floor closed it, on the wall clock (the list itself is the data's Friday 11 Dec 09:00)
-const doneWhen = s => { const d = String(s); return `on ${+d.slice(8, 10)} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+d.slice(5, 7) - 1]} at ${d.slice(11, 16)} UTC`; };
+// (relative, so it never reads as a second date next to the data's Friday 11 Dec 09:00)
+const doneWhen = s => { const d = String(s), t = Date.parse(d.replace(" ", "T").slice(0, 19) + "Z"), m = Math.round((Date.now() - t) / 60000);
+  if (!isNaN(t) && m >= 0 && m < 1) return "just now"; if (!isNaN(t) && m >= 1 && m < 60) return `${m} min ago`; if (!isNaN(t) && m >= 60 && m < 24 * 60) return `${Math.round(m / 60)} h ago`;
+  return `on ${+d.slice(8, 10)} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+d.slice(5, 7) - 1]} at ${d.slice(11, 16)} UTC`; };
 // what the pick changed in SCO's data: a purchase order to the backup, or lots on hold in SCO's inventory
 const actedTxt = l => {
   const a = l.acted || [], po = a.filter(x => x.kind === "po"), hold = a.filter(x => x.kind === "hold");
@@ -101,16 +105,17 @@ function applyUndone(ls) {
     return {...x, done: false, accepted: false, doneAt: null, sco: {open: n, total: n}, analysis: x.analysis ? {...x.analysis, status: "created", chosen: null, options: []} : x.analysis};
   });
 }
-function pickedOpt(root) { const r = root.querySelector('.opts input:checked'); return r ? r.value : ""; }
+function pickedOpt(root) { const r = root.querySelector('.opts input:checked, .mopts input:checked'); return r ? r.value : ""; }
 function lineHTML(l) {
   const sco = l.sco || {}, nIss = sco.total ?? (l.issues || []).length;
   const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
   const doneRow = accepted(l) ? `<div class="sco risk"><b>Risk accepted${l.doneAt ? " " + esc(doneWhen(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}: nothing was fixed, ${esc(l.atStakeText)} stays at stake.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} as a decision, with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a>${actedTxt(l)} <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`
     : `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(doneWhen(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a>${actedTxt(l)} <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`;
-  const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)" value="${esc(drafts.get(l.key)?.note || "")}"><button class="btn" data-done="${l.key}"${l.analysis && ANALYSING.includes(l.analysis.status) ? ` disabled title="Waiting for SCO's issue analysis to list the options"` : ""}>Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${nIss === 1 ? "SCO Issue" : nIss + " SCO Issues"}</a></div>`;
-  return `<li class="${l.kind}${l.done ? " done" : ""}${accepted(l) ? " risk" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
-    <div class="hd"><span class="kind">${KIND[l.kind]}${l.kind === "supplier" && (l.facts?.shortParts || []).length ? ` <span class="flag" title="Ranked first: this call fixes a part the DC is short of">\u00b7 short part, so first</span>` : ""}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
-    <div class="t">${esc(l.title)}</div>${l.do ? `<div class="do">${esc(l.do)}</div><details class="why"><summary>Why, and the numbers</summary><div class="d">${esc(l.detail)}</div></details>` : `<div class="d">${esc(l.detail)}</div>`}${l.done ? doneRow : optsHTML(l, l.key) + openRow}</li>`;
+  const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)" value="${esc(drafts.get(l.key)?.note || "")}"><button class="btn" data-done="${l.key}"${busyA(l) ? ` disabled title="Waiting for SCO's issue analysis to list the options"` : ""}>Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${nIss === 1 ? "SCO Issue" : nIss + " SCO Issues"}</a></div>`;
+  const op = openRows.has(l.key);
+  return `<li class="${l.kind}${l.done ? " done" : ""}${accepted(l) ? " risk" : ""}${op ? " open" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
+    <div class="top" data-tog="${l.key}" role="button" tabindex="0" aria-expanded="${op}"><div class="hd"><span class="kind">${KIND[l.kind]}${l.kind === "supplier" && (l.facts?.shortParts || []).length ? ` <span class="flag" title="Ranked first: this call fixes a part the DC is short of">\u00b7 short part, so first</span>` : ""}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
+    <div class="t">${esc(l.title)}</div></div><div class="body">${l.do ? `<div class="do">${esc(l.do)}</div><details class="why"><summary>Why, and the numbers</summary><div class="d">${esc(l.detail)}</div></details>` : `<div class="d">${esc(l.detail)}</div>`}${l.done ? "" : optsHTML(l, l.key) + openRow}</div>${l.done ? doneRow : ""}</li>`;
 }
 function renderLines() {
   const keep = l => filter === "all" || (filter === "done" ? l.done : filter === "monday" ? l.when === "monday" : l.kind === filter);
@@ -132,9 +137,11 @@ function renderLines() {
   const html = sec("today", "Today, Friday 11 Dec", "calls and floor work before the weekend") + sec("monday", "Monday 14 Dec", "damp air and the trucks it meets");
   $("#lines").innerHTML = html || `<p class="empty">Nothing here.</p>`;
   headline();
+  renderMoment();
   watchAnalysing();
 }
 // a line someone else reopened is analysed again by SCO: read the list every 5 s until its options are back (at most 2 min)
+const busyA = l => !!(l.analysis && !l.done && l.analysis.status !== "workflow" && ANALYSING.concat(["new", "queued", "pending", ""]).includes(String(l.analysis.status || "").toLowerCase()));
 const ANALYSING = ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"];
 let analysingTimer = 0, analysingTries = 0;
 function watchAnalysing() {
@@ -161,6 +168,100 @@ async function settleActed(key, oname) {
     const x = lines.find(y => y.key === key); if (x && x.done && (x.acted || []).length) return;
   }
 }
+
+async function doUndo(key, b) {
+  if (!live) return toast("The server is still waking up.");
+  b.disabled = true; b.textContent = "Undoing\u2026";
+  try {
+    const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/undo`, {method: "POST"});
+    const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+    undone.set(key, Date.now()); lines = applyUndone(lines); renderLines();
+    toast(j.message); await loadLive();
+    settleTiles();
+  } catch (err) { b.disabled = false; b.textContent = "Undo"; toast("Couldn't undo it: " + err.message + ". Try again."); loadLive().catch(() => {}); }
+}
+const pending = new Map();
+const picked = new Map();    // key -> {option, oname}: what this page sent with Done   // key -> {option name, note, t0}: Done sent, SCO still working
+async function doDone(key, note, option, b) {
+  const oname = ((lines.find(x => x.key === key)?.analysis?.options || []).find(x => x.n === (option || "A")) || {}).name || "";
+  b.disabled = true; b.textContent = live ? "Closing\u2026" : "Waiting for IRIS\u2026";
+  pending.set(key, {oname, option, note, t0: Date.now()}); picked.set(key, {option: option || "A", oname}); renderMoment();
+  try {
+    await waitLive();
+    b.textContent = "Closing\u2026";
+    const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note, option, who: $("#who").value.trim()})});
+    const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+    drafts.delete(key);
+    toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${[j.note, note].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`);
+    await loadLive().catch(() => {});
+    pending.delete(key); renderMoment();
+    settleTiles();
+    settleActed(key, oname);
+  } catch (err) { pending.delete(key); renderMoment(); b.disabled = false; b.textContent = "Done"; toast("Couldn't close it: " + err.message + ". Try again."); }
+}
+
+// ---- the moment: line 1, big, with SCO's options; after Done it lists what SCO did, as SCO records it
+let heroKey = null;
+const heroTrace = new Map();   // key -> Visual Trace link of the line's issue analysis
+function heroLine() {
+  const x = heroKey && lines.find(l => l.key === heroKey); if (x) return x;
+  const order = l => (l.analysis?.options || []).some(o => /^Order from/.test(o.name));
+  // the first supplier line whose options include an order to the backup, done or not: a judge who finds it done sees what SCO did, and Undo
+  const by = lines.slice().sort((x, y) => x.n - y.n);
+  const l = by.find(l => l.kind === "supplier" && order(l)) || by.find(l => l.kind === "supplier") || by[0];
+  if (l && live) heroKey = l.key;
+  return l;
+}
+async function traceFor(key) {
+  if (heroTrace.has(key)) return; heroTrace.set(key, null);
+  try { const j = await get(`${API}/issues?line=${encodeURIComponent(key)}`, 15000); const t = (j.issues || []).map(i => i.analysis?.visualTrace).find(Boolean); heroTrace.set(key, t || null); if (t) renderMoment(); } catch { heroTrace.delete(key); }
+}
+function renderMoment() {
+  const el = $("#moment"), l = heroLine(); if (!el || !l) return;
+  const a = l.analysis || {}, opts = (a.status === "workflow" && a.options || []).filter(x => x.feasible), id = "m-" + l.key;
+  const lead = s => String(s || "").split(/(?<=\.)\s/)[0];
+  const first = lead(l.detail);
+  const open = lines.filter(x => !x.done).length;
+  const ld = $("#lede"); if (ld && !ld.dataset.n) { ld.dataset.n = 1; } if (ld) ld.innerHTML = ld.innerHTML.replace(/Line \d+:$/, `Line ${l.n}:`);
+  const head = `<div class="mk"><span>Line ${l.n} of ${lines.length}</span><span>${KIND[l.kind]}</span><span class="mm">${esc(l.atStakeText)} at stake</span></div>
+    <h2 class="mt">${esc(l.title)}</h2><p class="ms">${esc(first)}</p>`;
+  const p = pending.get(l.key);
+  if (!l.done && !p) {
+    const sel = drafts.get(id)?.option || (opts.find(x => x.recommended) || opts[0] || {}).n;
+    const tiles = opts.length >= 2 ? `<div class="mol">SCO's issue analysis gives ${opts.length} options</div><div class="mopts" role="radiogroup" aria-label="Options from SCO's issue analysis">${opts.map(x => `<label class="mo"><input type="radio" name="${id}" value="${esc(x.n)}"${x.n === sel ? " checked" : ""}><span class="mn">${esc(x.n)}</span><b>${esc(x.name)}</b>${x.recommended ? '<em>recommended</em>' : ""}<span class="mdat">${esc(lead(x.data))}</span></label>`).join("")}</div>`
+      : `<div class="mol">${busyA(l) ? "SCO's issue analysis is working out the options\u2026" : ""}</div>`;
+    const on = (opts.find(x => x.n === sel) || {}).name;
+    el.innerHTML = head + tiles + `<div class="mrow"><label class="sr" for="mn-${l.key}">Note for SCO</label><input class="note" id="mn-${l.key}" maxlength="200" placeholder="Note for SCO (optional)" value="${esc(drafts.get(id)?.note || "")}"><button class="btn mdone" data-mdone="${l.key}"${busyA(l) ? " disabled" : ""}><span>Done${on ? ":" : ""}</span>${on ? `<span class="mon">${esc(on)}</span>` : ""}</button></div>
+      <p class="mf">Done sends your pick to SCO's issue workflow${opts.some(x => /^Order from/.test(x.name)) ? `; ${esc(opts.find(x => /^Order from/.test(x.name)).n)} also raises a purchase order in SCO` : ""}. ${pl(open - 1, "more line")} below.</p>`;
+    return;
+  }
+  // done, or Done sent and SCO still working
+  const sco = l.sco || {}, acts = l.acted || [], po = acts.filter(x => x.kind === "po"), hold = acts.filter(x => x.kind === "hold");
+  const chosen = a.chosen || picked.get(l.key)?.option || (/option ([A-Z])\b/.exec(sco.note || "") || [])[1] || "";
+  const oname = p ? p.oname : ((a.options || []).find(x => x.n === chosen)?.name || picked.get(l.key)?.oname || "");
+  const stock = /^(Order from|Pull|Ship the in-date)/.test(oname);
+  const D = "/api/SC/scdata/v1";
+  const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
+  const step = (ok, html) => `<li class="${ok ? "ok" : "wait"}"><i aria-hidden="true"></i><span>${html}</span></li>`;
+  const steps = [
+    step(!p, p ? `Sending ${oname ? `<b>${esc(oname)}</b>` : "your pick"} to SCO's issue workflow\u2026` : `SCO's issue workflow took ${chosen ? `option <b>${esc(chosen)}</b>` : "the pick"}${oname ? `: ${esc(oname.replace(/\.$/, ""))}` : ""}${accepted(l) ? " (risk accepted: nothing fixed)" : ""}.`),
+    p ? "" : step(true, `SCO closed ${sco.total === 1 ? "the Issue" : `all ${sco.total} Issues`}${sco.note ? ` with the note \u201c${esc(sco.note)}\u201d` : ""}${doneBy ? ` (by ${esc(doneBy)}, ${esc(doneWhen(l.doneAt))})` : l.doneAt ? ` (${esc(doneWhen(l.doneAt))})` : ""}. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SC_Data.Issue</a>`),
+    ...po.map(x => step(true, `Purchase order <a href="${D}/purchaseorders/${encodeURIComponent(x.po)}" target="_blank" rel="noopener">${esc(x.number)}</a> is in <b>SC_Data.PurchaseOrder</b>: ${esc(x.lines.map(y => `${fmtN(y.qty)} ${y.name}`).join(" and "))} from ${esc(x.supplier)}, ${usd(x.value)}, due ${esc(x.dueText)}.`)),
+    ...hold.map(h => step(true, `${pl((h.lots || []).length, "lot")} on <b>Hold</b> in SCO's inventory (SC_Data.ProductInventory).`)),
+    stock && !acts.length ? step(false, /^Order/.test(oname) ? "SCO's workflow is raising the purchase order\u2026" : "SCO's workflow is putting the lots on hold\u2026") : "",
+    !p && heroTrace.get(l.key) ? step(true, `Every step is in SCO's <a href="${heroTrace.get(l.key)}" target="_blank" rel="noopener">Visual Trace</a> (sign in as judge / floorloop).`) : "",
+  ].join("");
+  if (!p) traceFor(l.key);
+  el.innerHTML = head + `<ol class="receipt" aria-label="What SCO did">${steps}</ol>` + (p ? "" : `<div class="mrow end"><a class="btn ghost" href="#list-h">Next: ${pl(open, "line")} left</a><button class="btn ghost" data-mundo="${l.key}">${picked.has(l.key) ? "Undo" : "Undo, to try it yourself"}</button></div>`);
+}
+$("#moment").addEventListener("click", async e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.mundo) return doUndo(b.dataset.mundo, b);
+  if (b.dataset.mdone) { const k = b.dataset.mdone; await doDone(k, $("#moment input.note")?.value || "", pickedOpt($("#moment")), b); }
+});
+$("#moment").addEventListener("change", e => { const l = heroLine(); if (!l) return; const id = "m-" + l.key, d = drafts.get(id) || {}; if (e.target.matches(".mopts input")) { d.option = e.target.value; drafts.set(id, d); renderMoment(); } });
+$("#moment").addEventListener("input", e => { const l = heroLine(); if (!l || !e.target.matches("input.note")) return; const id = "m-" + l.key, d = drafts.get(id) || {}; d.note = e.target.value; drafts.set(id, d); });
+
 $("#lines").addEventListener("click", async e => {
   const b = e.target.closest("button"); if (!b) return;
   if (b.dataset.more) { expanded.add(b.dataset.more); renderLines(); return; }
@@ -170,36 +271,14 @@ $("#lines").addEventListener("click", async e => {
     li.insertAdjacentHTML("beforeend", `<div class="qr"><img alt="QR code for line ${l.n}" src="${API}/qr?d=${encodeURIComponent(new URL(l.url, location.href).href)}"><span>Scan with a phone camera to open line ${l.n} and mark it done there.</span></div>`);
     b.textContent = "Hide QR"; return;
   }
-  if (b.dataset.undo) {
-    if (!live) return toast("The server is still waking up.");
-    b.disabled = true; b.textContent = "Undoing\u2026";
-    try {
-      const r = await fetch(`${API}/lines/${encodeURIComponent(b.dataset.undo)}/undo`, {method: "POST"});
-      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
-      undone.set(b.dataset.undo, Date.now()); lines = applyUndone(lines); renderLines();
-      toast(j.message); await loadLive();
-      settleTiles();
-    } catch (err) { b.disabled = false; b.textContent = "Undo"; toast("Couldn't undo it: " + err.message + ". Try again."); loadLive().catch(() => {}); }
-    return;
-  }
-  if (b.dataset.done) {
-    const key = b.dataset.done, note = b.closest("li").querySelector("input.note")?.value || "", option = pickedOpt(b.closest("li"));
-    const oname = ((lines.find(x => x.key === key)?.analysis?.options || []).find(x => x.n === (option || "A")) || {}).name || "";
-    b.disabled = true; b.textContent = live ? "Closing\u2026" : "Waiting for IRIS\u2026";
-    try {
-      await waitLive();
-      b.textContent = "Closing\u2026";
-      const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note, option, who: $("#who").value.trim()})});
-      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
-      drafts.delete(key);
-      toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${[j.note, note].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`);
-      await loadLive().catch(() => {});
-      // the IRIS BI cube behind the KPI tile rebuilds in the background: read the tiles once more when it is done
-      settleTiles();
-      settleActed(key, oname);
-    } catch (err) { b.disabled = false; b.textContent = "Done"; toast("Couldn't close it: " + err.message + ". Try again."); }
-  }
+  if (b.dataset.undo) { await doUndo(b.dataset.undo, b); return; }
+  if (b.dataset.done) { const li = b.closest("li"); await doDone(b.dataset.done, li.querySelector("input.note")?.value || "", pickedOpt(li), b); }
 });
+$("#lines").addEventListener("click", e => {
+  const t = e.target.closest("[data-tog]"); if (!t || e.target.closest("a, input, label")) return;
+  const k = t.dataset.tog; if (openRows.has(k)) openRows.delete(k); else openRows.add(k); renderLines();
+});
+$("#lines").addEventListener("keydown", e => { const t = e.target.closest("[data-tog]"); if (t && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); t.click(); } });
 // keep what was typed or picked on a line, so a filter switch or a list refresh doesn't throw it away
 const keepDraft = e => { const li = e.target.closest("li[data-k]"); if (!li || !e.target.matches("input.note, .opts input")) return; const k = li.dataset.k, d = drafts.get(k) || {}; if (e.target.matches("input.note")) d.note = e.target.value; else d.option = e.target.value; drafts.set(k, d); };
 $("#lines").addEventListener("input", keepDraft); $("#lines").addEventListener("change", keepDraft);
@@ -320,8 +399,8 @@ function edgeTrucks(trucks) {
   const tip = t => `Truck ${String(t.s).slice(0, 4).toUpperCase()} from ${city(t.o)}: cartons ${c1(t.c)} \u00b0C, dock dew point ${c1(t.dew)} \u00b0C${t.v === "HOLD" ? `, keep wrapped ${t.w} h` : +t.rh ? ", humidity alarm, stays dry" : ""}`;
   const cell = (t, k) => `<i class="tk ${k}" title="${esc(tip(t))}"></i>`;
   const ws = hold.map(t => +t.w).filter(Boolean), wr = ws.length ? (Math.min(...ws) === Math.max(...ws) ? `${ws[0]} h` : `${Math.min(...ws)}\u2013${Math.max(...ws)} h`) : "";
-  $("#edge-trucks").innerHTML = `<h3>Monday: <b>${hold.length}</b> trucks will sweat${wr ? `: keep them wrapped ${wr}` : ""}</h3>
-    <p class="lead">Water only forms on cartons colder than the dock air's dew point: ${hold.length} trucks${m.length ? `, by ${c1(Math.min(...m))} to ${c1(Math.max(...m))} \u00b0C` : ""}. A humidity &gt; 80% alarm at each truck's arrival hour flags ${rhAll} of the ${trucks.length} trucks on the road: ${hold.length - missed === hold.length ? "these " + hold.length + " too (on Monday the two agree)" : (hold.length - missed) + " of these"}, plus ${alarm.length} arriving this morning in humid air whose cartons stay warmer than the dew point. What the dew point adds is which loads will sweat and how long to keep each one wrapped. Carton temperatures come from a heat model over the route's hourly weather; it has not been checked against real wet cartons.</p>
+  $("#edge-trucks").innerHTML = `<h3>Monday: keep <b>${hold.length}</b> trucks wrapped${wr ? ` ${wr}` : ""} after they arrive</h3>
+    <p class="lead">A heat model over each route's hourly weather puts these cartons below the dock air's dew point when they are opened. A humidity &gt; 80% alarm flags ${rhAll} trucks: ${hold.length - missed === hold.length ? "these " + hold.length : (hold.length - missed) + " of these"} plus ${alarm.length} that stay dry. A model, not checked against real wet cartons.</p>
     <div class="tgrid" role="img" aria-label="${trucks.length} trucks: ${hold.length} will sweat, ${alarm.length} more set off the humidity alarm but stay dry, ${rest} neither">${hold.map(t => cell(t, "h")).join("")}${alarm.map(t => cell(t, "a")).join("")}${trucks.filter(t => t.v !== "HOLD" && !+t.rh).map(t => cell(t, "o")).join("")}</div>
     <ul class="leg"><li><i class="tk h"></i><b>${hold.length}</b><span>will sweat when opened: Floor Loop raises an SCO Issue for each</span></li>
     <li><i class="tk a"></i><b>${alarm.length}</b><span>more set off the humidity alarm but stay dry</span></li>

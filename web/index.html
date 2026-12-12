@@ -7,7 +7,7 @@
 <meta name="description" content="Floor Loop turns InterSystems Supply Chain Orchestrator data into the list a warehouse floor works through: suppliers to call, stores to call, lots not to ship, damp air and trucks to keep wrapped. A dew-point check names the 7 trucks whose cartons will sweat in Monday's damp air and how long to keep each wrapped; of the store orders it calls about, 88% really missed their date, against 72% for a date rule.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='8' y='8' width='16' height='16' rx='3' fill='%23f2b630'/%3E%3C/svg%3E">
 <link rel="preload" href="fonts/Archivo.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=23">
+<link rel="stylesheet" href="app.css?v=24">
 </head>
 <body>
 <div class="wrap">
@@ -18,20 +18,16 @@
   <div class="status wait" id="status" role="status"><i></i><span>Connecting to IRIS&#x2026;</span></div>
 
   <section class="intro">
-    <h1 id="headline"><span class="skel">Today: call 4 suppliers and 9 stores, ship 10 late orders, pull lots of 15 items. Monday: damp air, keep 7 trucks wrapped.</span></h1>
-    <p class="lede" id="lede">CrunchCo's distribution center, as of Friday 11 December 2026, 09:00 (the contest data's "today"). Each line below is an Issue that a Floor Loop Business KPI raised in InterSystems Supply Chain Orchestrator; Done closes it in SCO with your note.</p>
+    <h1>Tap Done. SCO does the work.</h1>
+    <p class="lede" id="lede">Sam's floor list for CrunchCo's distribution center on Friday 11 December 2026, 09:00 (the contest data's “today”). Every line is an Issue in InterSystems Supply Chain Orchestrator, with options from SCO's issue analysis. Line 1:</p>
   </section>
 
-  <section class="edge" aria-label="What a plain rule gets wrong">
-    <div class="ecard" id="edge-trucks"><h3>Monday's trucks</h3><div class="tgrid skel" aria-hidden="true"></div></div>
-  </section>
+  <section class="moment" id="moment" aria-live="polite"><div class="mskel skel">Loading line 1…</div></section>
 
   <div class="colA">
-    <div class="kpis" id="kpis" aria-label="SCO Business KPIs"></div>
-    <p class="kfoot">Values read live from SCO's KPI API. The IRIS BI dashboard with the same cubes: <a href="/floorloop/bi.html">open it</a>, or <a href="/api/floorloop/dashboard.pdf" target="_blank" rel="noopener">print it as a PDF</a>.</p>
-
-    <h2 id="list-h">The list</h2>
-    <p class="sub">Within each kind, most money at stake first (suppliers holding a part the DC is short of come first). Tap Done when it's done (a note is optional): the SCO Issue closes with your note and the count above drops. <span id="reopen"></span></p>
+    <h2 id="list-h">The whole list</h2>
+    <p class="summary" id="headline"><span class="skel">Today: call 4 suppliers and 9 stores, ship 10 late orders, pull lots of 15 items. Monday: keep 7 trucks wrapped.</span></p>
+    <p class="sub">Most money at stake first. Open a line for SCO's options. <span id="reopen"></span></p>
     <div class="who"><label for="who">Your name for SCO's record</label><input id="who" maxlength="30" autocomplete="name" placeholder="optional, e.g. Sam"></div>
     <div class="tabs" role="group" aria-label="Filter the list">
       <button data-f="all" aria-pressed="true">All</button>
@@ -42,6 +38,10 @@
       <button data-f="done" aria-pressed="false">Closed</button>
     </div>
     <div id="lines" aria-labelledby="list-h"></div>
+
+    <h2>SCO Business KPIs</h2>
+    <div class="kpis" id="kpis" aria-label="SCO Business KPIs"></div>
+    <p class="kfoot">Read live from SCO's KPI API. The IRIS BI dashboard with the same cubes: <a href="/floorloop/bi.html">open it</a>, or <a href="/api/floorloop/dashboard.pdf" target="_blank" rel="noopener">print it as a PDF</a>.</p>
 
     <h2>On paper</h2>
     <p class="sub">The list as a printout for people without a phone (one QR code per line), and a label for every lot (GS1 Digital Link QR: any phone camera opens the verdict).</p>
@@ -68,6 +68,7 @@
     <h2>Humidity at the Harrisburg DC</h2>
     <p class="sub" id="wx-sub">Hourly forecast from the Weather Feed in SCO's production.</p>
     <div class="chart" id="wx"></div>
+    <div class="ecard" id="edge-trucks" style="margin-top:12px"><h3>Monday's trucks</h3><div class="tgrid skel" aria-hidden="true"></div></div>
 
     <h2>Suppliers: share delivered late</h2>
     <p class="sub">SCO KPI over every delivered supply shipment since 20 Nov. Marks at the KPI's watch (35%) and warning (40%) thresholds.</p>
@@ -103,6 +104,6 @@
   </footer>
 </div>
 <div class="toast" id="toast" role="status"></div>
-<script src="app.js?v=40"></script>
+<script src="app.js?v=41"></script>
 </body>
 </html>
