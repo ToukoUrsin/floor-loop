@@ -116,7 +116,7 @@ ClassMethod Line(key As %String) As %Status
 	set all = {}.%FromJSON(..LinesCached(..Host())), it = all.lines.%GetIterator(), found = ""
 	while it.%GetNext(.i, .l) { if $zconvert(l.key,"U") = $zconvert(key,"U") { set found = l, key = l.key  quit } }
 	if $isobject(found) {
-		set:found.done found.message = "Done: someone marked it done and its SCO Issue is closed. Nothing more to do here."
+		set:found.done found.message = $select(found.accepted:"Closed as a decision: someone accepted the risk and nothing was fixed, so the money stays at stake. Undo puts the line back on the list.", 1:"Done: someone marked it done and its SCO Issue is closed. Nothing more to do here.")
 		write found.%ToJSON()  quit $$$OK
 	}
 	if ..WasDone(key) { write {"key":(key), "done":true, "message":"Someone marked it done and its SCO Issue is closed. Nothing more to do here."}.%ToJSON()  quit $$$OK }
@@ -1020,22 +1020,11 @@ return json.dumps({"site": C.WAREHOUSE, "from": str(start), "to": str(end), "sou
 }
 
 /// Public demo: lines marked done reopen after ^FloorLoop("reopenMinutes") minutes (else env FLOORLOOP_REOPEN_MINUTES; the Fly image sets 10), so every visitor finds a full list.
+/// The public demo's reopen runs in the production (FloorLoop.Interop.DemoReopen, every minute): a process a web request
+/// starts does not keep the web application's roles, so it could not write SCO's Issues.
 ClassMethod Reopen()
 {
-	set m = +$get(^FloorLoop("reopenMinutes"), $system.Util.GetEnviron("FLOORLOOP_REOPEN_MINUTES"))
-	quit:m'>0
-	// at most once every 30 s, in its own process: a reader never waits for the cube rebuild and SCO's KPI rerun
-	set now = ..Now()
-	quit:now - $get(^FloorLoop("reopenAt")) < 30
-	set ^FloorLoop("reopenAt") = now
-	job ##class(FloorLoop.REST).ReopenJob(m)
-}
-
-ClassMethod ReopenJob(m As %Integer)
-{
-	lock +^FloorLoop("reopen"):0  else  quit
-	try { do ##class(FloorLoop.Setup).Reopen(m) } catch {}
-	lock -^FloorLoop("reopen")
+	quit
 }
 
 ClassMethod Health() As %Status

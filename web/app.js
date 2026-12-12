@@ -132,6 +132,15 @@ function renderLines() {
   const html = sec("today", "Today, Friday 11 Dec", "calls and floor work before the weekend") + sec("monday", "Monday 14 Dec", "damp air and the trucks it meets");
   $("#lines").innerHTML = html || `<p class="empty">Nothing here.</p>`;
   headline();
+  watchAnalysing();
+}
+// a line someone else reopened is analysed again by SCO: read the list every 5 s until its options are back (at most 2 min)
+const ANALYSING = ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"];
+let analysingTimer = 0, analysingTries = 0;
+function watchAnalysing() {
+  if (!live || !lines.some(l => !l.done && l.analysis && ANALYSING.includes(l.analysis.status))) { analysingTries = 0; return; }
+  if (analysingTimer || analysingTries >= 24) return;
+  analysingTimer = setTimeout(async () => { analysingTimer = 0; analysingTries++; try { await loadLive(); } catch {} }, 5000);
 }
 
 // after a Done or an Undo, IRIS BI rebuilds the cube behind the KPI tile in the background: read the tiles until it is done

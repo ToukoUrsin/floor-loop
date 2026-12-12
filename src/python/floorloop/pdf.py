@@ -135,9 +135,9 @@ def dashboard(d, key=""):
     now = dt.datetime.utcnow().strftime("%d %b %Y %H:%M UTC")
     if d.get("report"):
         n = sum(1 for w in d.get("widgets", []) if not w.get("pagebreak"))
-        head = "%d widget%s from IRIS BI dashboard%s %s, in the order chosen, printed %s. Each widget's pivot or KPI was run for this print." % (n, "" if n == 1 else "s", "" if len(d.get("from", [])) == 1 else "s", ", ".join(d.get("from", [])), now)
+        head = "%d widget%s from IRIS BI dashboard%s %s, in the order chosen, printed %s. Each widget's pivot or KPI was run when it was printed." % (n, "" if n == 1 else "s", "" if len(d.get("from", [])) == 1 else "s", ", ".join(d.get("from", [])), now)
     else:
-        head = "IRIS BI dashboard %s, printed %s. Each widget's pivot or KPI was run for this print. %s" % (d["name"], now, d.get("description") or "")
+        head = "IRIS BI dashboard %s, printed %s. Each widget's pivot or KPI was run when it was printed. %s" % (d["name"], now, d.get("description") or "")
     pdf.multi_cell(0, 4.2, align="L", text=_txt(head), new_x="LMARGIN", new_y="NEXT")
     pdf.ln(3)
     ws = list(d.get("widgets", []))

@@ -383,7 +383,7 @@ ClassMethod Verify() As %Integer
 	set d = ##class(%DeepSee.UserLibrary.Utils).%OpenFolderItem("FloorLoop/Sam.dashboard", .sc)
 	do ..Check($isobject(d), "IRIS BI dashboard FloorLoop/Sam"_$select($isobject(d):" with "_d.widgets.Count()_" widgets", 1:" missing"), .bad)
 	set prod = ##class(Ens.Director).GetActiveProductionName()
-	for item = "FloorLoop Weather Feed", "FloorLoop Floor Planner", "FloorLoop Issue Operation", "FloorLoop Floor Tasks", "FloorLoop Floor", "FloorLoop Line Feed", "FloorLoop Line Analysis", "FloorLoop Issue Options" {
+	for item = "FloorLoop Weather Feed", "FloorLoop Floor Planner", "FloorLoop Issue Operation", "FloorLoop Floor Tasks", "FloorLoop Floor", "FloorLoop Line Feed", "FloorLoop Line Analysis", "FloorLoop Issue Options", "FloorLoop Demo Reopen" {
 		&sql(SELECT COUNT(*) INTO :n FROM Ens_Config.Item WHERE Production = :prod AND Name = :item)
 		do ..Check(n>0, "production item """_item_""" in "_prod, .bad)
 	}
@@ -502,7 +502,8 @@ ClassMethod Production() As %Status
 	                       $listbuild("FloorLoop Floor","EnsLib.Workflow.Operation","",""),
 	                       $listbuild("FloorLoop Line Feed","FloorLoop.Interop.LineFeed","",""),
 	                       $listbuild("FloorLoop Line Analysis","FloorLoop.Interop.LineAnalysis","",""),
-	                       $listbuild("FloorLoop Issue Options","EnsLib.Workflow.Operation","",""))
+	                       $listbuild("FloorLoop Issue Options","EnsLib.Workflow.Operation","",""),
+	                       $listbuild("FloorLoop Demo Reopen","FloorLoop.Interop.DemoReopen","CallInterval",60))
 	set changed = 0
 	for i=1:1:$listlength(items) {
 		set it = $list(items, i), name = $list(it,1)

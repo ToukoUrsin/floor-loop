@@ -78,7 +78,8 @@ ClassMethod Report(spec As %String, title As %String = "") As %DynamicObject
 	set title = $zstrip($translate(##class(%Regex.Matcher).%New("<[^>]*>", title).ReplaceAll(""), "<>", ""), "<>WC")
 	set out = {"name":"report", "title":($select(title'="":$e(title,1,120), 1:"IRIS BI report")), "report":true, "widgets":[], "from":[]}
 	if $l(spec) > 4000 { set out.error = "the list is too long (at most 4000 characters)"  quit out }
-	set n = 0, good = 0
+	// "|" may stand alone between commas or sit between two widgets (a:1|b:2): either way it is a page break
+	set spec = $replace(spec, "|", ",|,"), n = 0, good = 0
 	for k=1:1:$l(spec,",") {
 		set p = $zstrip($p(spec,",",k),"<>W")  continue:p=""
 		if p="|" { do:n&&'out.widgets.%Get(out.widgets.%Size()-1).pagebreak out.widgets.%Push({"pagebreak":true})  continue }
