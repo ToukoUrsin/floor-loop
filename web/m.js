@@ -9,7 +9,7 @@ const savedWho = () => { try { return localStorage.getItem("fl-who") || ""; } ca
 let gen = 0;   // each route gets a number; a slow answer for an older route never paints over a newer one
 async function retry(fn, g) {
   for (let i = 0; i < 20 && g === gen; i++) {
-    try { return await fn(); } catch { if (g !== gen) return; main.innerHTML = '<h1>Waking up the server\u2026</h1><p class="d">After a quiet spell this takes up to a minute. The page carries on by itself.</p>'; await new Promise(r => setTimeout(r, 3000)); }
+    try { return await fn(); } catch { if (g !== gen) return; main.innerHTML = '<h1>Waiting for the server\u2026</h1><p class="d">It sleeps after a quiet spell and takes up to a minute to wake, or it is busy with other visitors. The page carries on by itself.</p>'; await new Promise(r => setTimeout(r, 3000)); }
   }
   if (g === gen) main.innerHTML = "<h1>The server didn't answer</h1><p class='d'>Reload the page to try again.</p>";
 }
