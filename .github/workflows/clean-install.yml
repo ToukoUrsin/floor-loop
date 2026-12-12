@@ -1,0 +1,62 @@
+# A clean clone on a fresh GitHub runner: docker compose up, Verify(), the REST API, one Done that raises a purchase order
+# in SCO, and the store-call backtest rerun from the contest CSVs. The run log is the proof the README points to.
+name: clean install
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+jobs:
+  install:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Free disk for the SCO image
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h /
+      - name: docker compose up -d --build
+        run: |
+          nproc; free -g
+          time docker compose up -d --build
+      - name: Wait for Floor Loop
+        run: |
+          for i in $(seq 1 120); do
+            if curl -sf -m 5 http://localhost:52773/api/floorloop/health; then echo; exit 0; fi
+            sleep 5
+          done
+          docker compose logs --tail 200 iris; exit 1
+      - name: Verify() prints ALL OK
+        run: |
+          printf 'do ##class(FloorLoop.Setup).Verify()\nhalt\n' | docker compose exec -T iris iris session IRIS -U SC | tee verify.txt
+          grep -q "ALL OK" verify.txt
+      - name: REST API
+        run: |
+          set -e
+          curl -sf "http://localhost:52773/api/floorloop/fefo/candy%20canes" | tee fefo.json; echo
+          curl -sf "http://localhost:52773/api/floorloop/lot/LOT%20b271d9a8" | tee lot.json; echo
+          grep -q '"verdict": *"DON' lot.json
+          curl -sf http://localhost:52773/api/floorloop/dashboard | head -c 600; echo
+      - name: Done with option B raises a purchase order in SCO
+        run: |
+          set -e
+          for i in $(seq 1 60); do
+            S=$(curl -sf http://localhost:52773/api/floorloop/lines | python3 -c "import json,sys; l=[x for x in json.load(sys.stdin)['lines'] if x['key']=='C-SUP-0002'][0]; print((l.get('analysis') or {}).get('status'))")
+            echo "analysis $S"; [ "$S" = "workflow" ] && break; sleep 5
+          done
+          curl -sf -X POST -H 'Content-Type: application/json' -d '{"option":"B","note":"CI run","who":"ci"}' http://localhost:52773/api/floorloop/lines/C-SUP-0002/done; echo
+          for i in $(seq 1 30); do
+            P=$(curl -sf http://localhost:52773/api/floorloop/lines | python3 -c "import json,sys; l=[x for x in json.load(sys.stdin)['lines'] if x['key']=='C-SUP-0002'][0]; print(json.dumps([a for a in l.get('acted') or [] if a.get('kind')=='po']))")
+            echo "acted $P"; [ "$P" != "[]" ] && exit 0; sleep 3
+          done
+          exit 1
+      - name: Store-call backtest, rerun from the contest CSVs
+        run: |
+          bash analysis/get_dataset.sh
+          python3 analysis/promise_backtest.py analysis/dataset /tmp/bt.json
+          python3 - <<'EOF'
+          import json
+          a, b = json.load(open("analysis/promise_backtest.json")), json.load(open("/tmp/bt.json"))
+          for k in ("mc", "rule_slack"):
+              x, y = a["point"][k]["miss_prec_top20pct"], b["point"][k]["miss_prec_top20pct"]
+              print(k, round(100 * x, 1), round(100 * y, 1)); assert abs(x - y) < 1e-9
+          print("backtest reproduced")
+          EOF

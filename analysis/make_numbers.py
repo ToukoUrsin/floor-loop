@@ -53,6 +53,19 @@ numbers = {
     "issuesOpen": st["openIssues"],
     "listLines": len(lines),
 }
+# the first screen's line (the first supplier line whose options include an order to the backup): the numbers the film says
+import re
+fl = next((l for l in lines if l["kind"] == "supplier" and any(o["name"].startswith("Order from") for o in ((l.get("analysis") or {}).get("options") or []))), None)
+if fl:
+    m = re.search(r"has (\d+) that can ship and store orders need (\d+) by ([^(]+?) \((\d+) orders, USD ([\d,]+)\); (\d+) are on", fl["detail"])
+    opts = fl["analysis"]["options"]
+    ob = next(o for o in opts if o["name"].startswith("Order from"))
+    q = re.search(r"for the (\d+) ", ob["description"])
+    numbers["flagship"] = {"key": fl["key"], "n": fl["n"], "title": fl["title"], "atStake": round(fl["atStake"], 2),
+                           "canShip": int(m.group(1)) if m else None, "need": int(m.group(2)) if m else None, "by": m.group(3) if m else None,
+                           "orders": int(m.group(4)) if m else None, "ordersUSD": int(m.group(5).replace(",", "")) if m else None,
+                           "onTruck": int(m.group(6)) if m else None, "backupQty": int(q.group(1)) if q else None,
+                           "options": [{"n": o["n"], "name": o["name"], "cost": round(o["cost"], 2), "usd": round(o["cost"])} for o in opts]}
 late = next((l for l in lines if l["kind"] == "late"), None)
 if late:
     f = late["facts"]

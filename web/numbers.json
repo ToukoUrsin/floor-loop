@@ -385,6 +385,39 @@
     "FloorLoopPromisesAtRisk": 24
   },
   "listLines": 37,
+  "flagship": {
+    "key": "C-SUP-0002",
+    "n": 1,
+    "title": "Call Golden Oven Bakery: 3 trucks late",
+    "atStake": 13104.36,
+    "canShip": 70,
+    "need": 109,
+    "by": "Fri 18 Dec",
+    "orders": 51,
+    "ordersUSD": 3419,
+    "onTruck": 430,
+    "backupQty": 39,
+    "options": [
+      {
+        "n": "A",
+        "name": "Call for a firm date",
+        "cost": 0.0,
+        "usd": 0
+      },
+      {
+        "n": "B",
+        "name": "Order from Harvest Hollow Nut Co.",
+        "cost": 97.5,
+        "usd": 98
+      },
+      {
+        "n": "C",
+        "name": "Wait for the late trucks",
+        "cost": 1487.42,
+        "usd": 1487
+      }
+    ]
+  },
   "lateOrders": {
     "pastDate": 89,
     "shipFromStockToday": 10,
