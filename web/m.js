@@ -53,7 +53,7 @@ function undoBtn(key, g) {
     try {
       const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/undo`, {method: "POST"});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
-      if (g === gen) await line(key, g);
+      if (g === gen) { await line(key, g); const a = document.getElementById("after"); if (a) a.textContent = j.message || "Back on the list: SCO reopened its Issue."; }
     } catch (err) { u.disabled = false; u.textContent = "Undo"; document.getElementById("after").textContent = "Couldn't undo it (" + err.message + "). Try again."; }
   };
 }

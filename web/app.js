@@ -203,7 +203,10 @@ async function fetchJ(url) {
   try { const r = await fetch(url, {signal: c.signal, cache: "no-store"}); if (r.status >= 500) throw new Error(r.status); return await r.json(); }
   finally { clearTimeout(t); }
 }
+let lotSeq = 0;
 async function checkLot(raw) {
+  // only the newest check may write the verdict: an older answer that arrives late is dropped
+  const my = ++lotSeq;
   raw = raw.trim(); const v = $("#verdict");
   if (!raw) { v.className = "verdict on no"; v.innerHTML = "<p>Type the lot code: the 8 characters after LOT on the label, e.g. 1c9129bd. Or an item, e.g. candy canes.</p>"; return; }
   v.className = "verdict on"; v.innerHTML = '<div class="skel">Checking\u2026</div>';
@@ -211,10 +214,12 @@ async function checkLot(raw) {
   try {
     if (live) j = await fetchJ(`${API}/lot?soft=1&code=${encodeURIComponent(raw)}`);
     else { const c = cleanLot(raw); j = snap.lots[c] || {found: false, message: `No lot ${c} in the 09:00 snapshot. Check the 8 characters after LOT on the label.`}; }
-  } catch { v.className = "verdict on no"; v.innerHTML = "<p>The server didn't answer. Try again in a few seconds.</p>"; return; }
+  } catch { if (my === lotSeq) { v.className = "verdict on no"; v.innerHTML = "<p>The server didn't answer. Try again in a few seconds.</p>"; } return; }
+  if (my !== lotSeq) return;
   if (!j.found && j.isItem && live) {
     try {
       const f = await fetchJ(`${API}/fefo/${encodeURIComponent(raw)}`);
+      if (my !== lotSeq) return;
       if (f.lot) {
         v.className = "verdict on yes";
         v.innerHTML = `<div class="big">Ship lot ${esc(f.lot.lot)}</div><p><b>${esc(f.itemName || f.readAs || raw)}</b>: the lot that expires next and can still ship. Expires ${esc(fmtD(f.lot.expires))}, ${fmtN(f.lot.quantity)} units.${f.lot.note ? ` <i>${esc(f.lot.note)}</i>` : ""}</p>${(f.skipped || []).length ? `<p>Skip ${f.skipped.length === 1 ? "lot" : "lots"} ${esc(f.skipped.slice(0, 6).map(s => s.lot || s).join(", "))}${f.skipped.length > 6 ? ` and ${f.skipped.length - 6} more` : ""}: expired or under ${f.windowDays} days of shelf life.</p>` : ""}${(f.then || []).length ? `<p>Then ${esc(f.then.slice(0, 3).map(t => `lot ${t.lot} (${fmtN(t.quantity)})`).join(", "))}${f.then.length > 3 ? ` and ${f.then.length - 3} more` : ""}.</p>` : ""}${f.shortage ? `<p class="warn"><b>Not enough: the lots that can ship hold ${fmtN(f.shortage.stock)} units and store orders need ${fmtN(f.shortage.need)} by ${esc(f.shortage.by)}.${f.shortage.supplier ? ` The other ${fmtN(f.shortage.need - f.shortage.stock)} wait on ${esc(f.shortage.supplier)}'s late truck: see the line to call them.` : ""}</b></p>` : ""}`;
@@ -301,7 +306,7 @@ async function boot() {
     if (live) return;
     snap = s; lines = snap.lines; renderLines(); render(snap.dashboard); chart(snap.weather); edgeTrucks(snap.trucks);
     // say "snapshot" only when the live answer is really late (a sleeping demo server), not on every load
-    setTimeout(() => { if (!live) setStatus("wait", "Showing the 09:00 snapshot until the IRIS server answers (the demo server sleeps when idle; waking takes up to a minute)\u2026"); }, 1800);
+    setTimeout(() => { if (!live) setStatus("wait", "Showing the 09:00 snapshot until the IRIS server answers (the demo server sleeps when idle; waking takes up to a minute)\u2026"); }, 4000);
   }).catch(() => { if (!live) setStatus("wait", "Waking up the IRIS server\u2026"); });
   if (await first) return;
   for (let i = 0; i < 30 && !live; i++) { await new Promise(r => setTimeout(r, 3000)); try { await loadLive(); toast("IRIS is up: the list now comes straight from SCO."); } catch {} }

@@ -75,8 +75,8 @@ def _options(l):
         h = f.get("wrapHours")
         return [_opt("A", "Keep it wrapped %s" % _plural(h, "hour") if h else "Keep it wrapped", do, 1, 0, h,
                      "Margin to the dew point: %.1f\u00b0C." % float(f.get("margin") or 0)),
-                _opt("B", "Unwrap at once", "Take the wrap off on arrival as usual.", 0, round(stake, 2), 0,
-                     "Water forms on cold cartons: %s of stock on this truck." % st)]
+                _opt("B", "Unwrap at once", "Take the wrap off on arrival as usual.", 0, None, 0,
+                     "Water may form on the cold outer cartons: %s of stock on this truck is exposed, not all of it lost." % st)]
     return [_opt("A", "Do what the line says", do, 1, 0)]
 
 

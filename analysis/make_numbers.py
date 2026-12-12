@@ -56,6 +56,9 @@ if late:
 for p in (os.path.join(ROOT, "numbers.json"), os.path.join(ROOT, "web", "numbers.json")):
     json.dump(numbers, open(p, "w"), indent=2)
 
+# the phone links in the snapshot point at whichever server shows it, not at the one it was made from
+for l in lines:
+    if l.get("url"): l["url"] = l["url"].split("/floorloop/", 1)[-1]
 snap = {"at": numbers["asOf"], "dashboard": dash, "lines": lines, "weather": get("/weather"), "trucks": st["trucks"], "lots": {}}
 for code in st["lotCodes"]:
     snap["lots"][code] = get("/lot/" + code)
