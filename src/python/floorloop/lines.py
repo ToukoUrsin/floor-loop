@@ -48,6 +48,8 @@ def _line(key, kind, when, title, detail, stake, iss, objects, facts=None, do=""
     return {"key": key, "kind": kind, "when": when, "title": title, "do": do, "detail": detail, "atStake": round(stake or 0, 2),
             "atStakeText": money.usd(stake), "facts": facts or {}, "issues": [i["uid"] for i in iss], "objects": objects,
             "done": done, "doneAt": str(last["closeTime"]) if done and last else None,
+            # closed on an option that fixes nothing: decided, but the money stays at stake
+            "accepted": bool(done and last and "accepted the risk" in (last["resolutionNote"] or "")),
             "sco": {"note": last["resolutionNote"], "user": last["resolutionUser"], "closed": str(last["closeTime"]),
                     "open": len(iss) - len(closed), "total": len(iss)} if last else {"open": len(iss), "total": len(iss)},
             "analysis": analysis(iss)}
@@ -174,7 +176,10 @@ def _driver(s):
     import re
     def md(m):
         d = dt.date(2026, int(m.group(1)), int(m.group(2))); return d.strftime("%a %d %b").replace(" 0", " ")
-    s = re.sub(r"not shipped yet \(committed ship (\d\d)-(\d\d)\)", lambda m: "has not shipped (it was due to ship %s)" % md(m), s or "")
+    def ns(m):
+        d = dt.date(2026, int(m.group(1)), int(m.group(2)))
+        return ("has not shipped (it was due to ship %s)" if d < config.AS_OF.date() else "has not shipped yet (due to ship %s)") % md(m)
+    s = re.sub(r"not shipped yet \(committed ship (\d\d)-(\d\d)\)", ns, s or "")
     return re.sub(r"since (\d\d)-(\d\d)", lambda m: "since " + md(m), s)
 
 def _store_detail(items):

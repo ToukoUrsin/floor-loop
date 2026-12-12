@@ -50,3 +50,6 @@ $("#rpdf").addEventListener("click", e => { if (!items.some(x => x !== "|")) e.p
   }
   $("#src").textContent = "The server didn't answer. Reload to try again.";
 })();
+
+// a printed dashboard runs every widget first: say so on the button while the new tab loads
+document.addEventListener("click", e => { const a = e.target.closest('a[href*="dashboard.pdf"], a[href*="report.pdf"]'); if (!a || a.getAttribute("aria-disabled") === "true") return; const t = a.textContent; a.textContent = "Running every widget\u2026 (about 10 s)"; setTimeout(() => { a.textContent = t; }, 12000); });

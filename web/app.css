@@ -109,6 +109,7 @@ footer{margin-top:48px;padding-top:16px;border-top:1px solid var(--rule);font-si
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 
 .colB > h2:first-child{margin-top:0}
+@media (max-width:899px){.colB > .ecard{margin:12px 0 8px}}
 
 /* v6: sections, money, notes, SCO record, chart */
 .sec{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;font-size:15px;font-weight:650;margin:22px 0 8px;letter-spacing:-.01em}
@@ -124,6 +125,7 @@ ol.lines li .note:disabled{background:#f6f6f4}
 ol.lines li .rec{font-size:13px;color:var(--muted);margin-left:auto}
 ol.lines li .sco{margin-top:8px;font-size:13.5px;color:var(--ok);background:var(--ok-bg);border-radius:8px;padding:8px 10px;line-height:1.4}
 ol.lines li .sco b{font-weight:650}
+ol.lines li .sco.risk{color:#7a4a05;background:#fbf0dc}
 ol.lines li .sco .undo{font:inherit;font-size:13px;font-weight:600;color:var(--ink);background:transparent;border:1px solid var(--rule-2);border-radius:7px;padding:2px 9px;margin-left:4px;cursor:pointer;min-height:26px}
 ol.lines li .sco .undo:hover{background:#fff}
 ol.lines li.done{background:#fbfbfa}
@@ -174,7 +176,7 @@ ol.lines li.tail .more{border-top:0}
 .edge{display:grid;gap:12px;margin:6px 0 4px}
 @media (max-width:899px){.wrap{display:flex;flex-direction:column}.wrap > .edge{order:3;margin-top:22px}.wrap > .colB{order:4}.wrap > footer{order:9}}
 @media (min-width:900px){.wrap > .edge{align-items:start}}
-@media (min-width:900px){.wrap > .edge{grid-column:1/-1;grid-template-columns:minmax(0,1fr) 400px;column-gap:48px;row-gap:16px}}
+@media (min-width:900px){.wrap > .edge{grid-column:1;grid-row:4}.wrap > .colA{grid-row:5}.wrap > .colB{grid-column:2;grid-row:4/span 2}.colB > .ecard{margin:6px 0 30px}}
 .ecard{background:var(--card);border-radius:var(--r);padding:16px 16px 14px;box-shadow:0 1px 2px rgba(23,22,15,.05),0 6px 20px -12px rgba(23,22,15,.18)}
 .ecard h3{font-size:15px;font-weight:650;letter-spacing:-.004em;margin:0 0 4px;text-wrap:balance}
 .ecard h3 b{color:var(--hold)}

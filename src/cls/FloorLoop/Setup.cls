@@ -172,7 +172,17 @@ import json, floorloop.loader as L
 return json.dumps(L.load())
 }
 
-ClassMethod Weather(live As %Boolean = 1) As %String [ Language = python ]
+/// One weather refresh at a time: the production's Weather Feed and POST /refresh may start one together.
+ClassMethod Weather(live As %Boolean = 1) As %String
+{
+	lock +^FloorLoop("weatherRun"):120
+	set ok = $test
+	try { set r = ..WeatherPy(live) } catch e { lock:ok -^FloorLoop("weatherRun")  throw e }
+	lock:ok -^FloorLoop("weatherRun")
+	quit r
+}
+
+ClassMethod WeatherPy(live As %Boolean = 1) As %String [ Language = python ]
 {
 import json, floorloop.weather as W
 return json.dumps(W.refresh(bool(live)))

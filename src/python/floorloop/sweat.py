@@ -34,7 +34,9 @@ def _ts(v):
     return dt.datetime.strptime(str(v)[:16], "%Y-%m-%d %H:%M") if v else None
 
 def assess(all_shipments=False):
-    """Recompute FloorLoop_Data.Truck. In-transit shipments only, unless all_shipments (for the history numbers)."""
+    """Recompute FloorLoop_Data.Truck: trucks still on the road (shipped, ETA at or after the data's "now", Fri 11 Dec 09:00).
+    A Shipped truck whose ETA has passed is not on the road: the supplier line says "check receiving" for it.
+    all_shipments: every shipment, for the history numbers."""
     sups = {r["uid"]: r for r in db.q("SELECT s.uid, s.name, l.city, l.stateProvince FROM SC_Data.Supplier s JOIN SC_Data.Location l ON l.uid = s.primaryLocationId")}
     S = {p[0]: weather.series(p[0]) for p in weather.points()}
     W = S["WARE"]
@@ -45,6 +47,8 @@ def assess(all_shipments=False):
     for s in ships:
         ship = _ts(s["actualShipDate"]); arr = _ts(s["actualTimeOfArrival"]) or _ts(s["estimatedTimeOfArrival"])
         if not ship or not arr or arr not in W:
+            continue
+        if not all_shipments and arr < config.AS_OF:
             continue
         Ta, RH, Td = W[arr]
         Tc = carton_temp(S, s["supplierId"], ship, arr)

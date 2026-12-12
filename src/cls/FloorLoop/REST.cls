@@ -169,9 +169,9 @@ ClassMethod PatchDone(key As %String, fpBefore As %String, sco As %DynamicObject
 					set all = {}.%FromJSON($listget(c, 2)), it = all.lines.%GetIterator()
 					while it.%GetNext(.i, .l) {
 						continue:$zconvert(l.key, "U")'=$zconvert(key, "U")
-						if done { do l.%Set("done", 1, "boolean")  set l.doneAt = sco.closed, l.sco = sco }
+						if done { do l.%Set("done", 1, "boolean")  set l.doneAt = sco.closed, l.sco = sco  do l.%Set("accepted", (sco.note [ "accepted the risk"), "boolean") }
 						else {
-							do l.%Set("done", 0, "boolean")  do l.%Set("doneAt", "", "null")  do l.%Set("sco", "", "null")
+							do l.%Set("done", 0, "boolean")  do l.%Set("accepted", 0, "boolean")  do l.%Set("doneAt", "", "null")  do l.%Set("sco", "", "null")
 							// SCO analyses the reopened Issues again: the page says so until the rebuilt list has the new options
 							if $isobject(l.analysis) { set l.analysis.status = "created"  do l.analysis.%Set("chosen", "", "null") }
 						}
@@ -435,7 +435,8 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 	set res.key = key, res.kind = line.kind, res.title = line.title, res.issues = line.issues
 	set closed = 0, left = 0, total = 0, it = res.issues.%GetIterator(), fpBefore = ..CacheFP()
 	set res.option = pick
-	set:pick.n'="" res.note = $select(pick.recommended:res.note_" (SCO option "_pick.n_")", 1:"chose SCO option "_pick.n_": "_pick.name)
+	// an option that fixes nothing (wait, say nothing, unwrap as usual) closes the Issue as a decision, and the note says the risk stays
+	set:pick.n'="" res.note = $select(pick.recommended:res.note_" (SCO option "_pick.n_")", pick.noop:"accepted the risk, nothing fixed (SCO option "_pick.n_": "_pick.name_")", 1:"chose SCO option "_pick.n_": "_pick.name)
 	set comment = $extract("Floor Loop: "_res.note_$select(note="":"", $extract(res.note, *)=".":" "_note, 1:". "_note)_" ("_$select(who'="":"by "_who_" ", 1:"")_$case(by, "inbox":"in SCO's Workflow inbox", :"on "_by)_")", 1, 500), user = $extract("Floor Loop ("_by_$select(who'="":": "_who, 1:"")_")", 1, 50), at = $zdatetime($ztimestamp, 3, 1, 3)
 	set wf = 0
 	while it.%GetNext(.k, .uid) {
@@ -475,6 +476,9 @@ import json, floorloop.lines as L
 return json.dumps(L.analysis([{"ID": id}]) or {}, default=str)
 }
 
+/// SCO options that fix nothing: picking one is a decision to live with the risk (analysis.py writes these names).
+Parameter NOOPS = "Wait for the late trucks,Say nothing,Wait for new stock,Work the dock as usual,Unwrap at once,Ship the in-date ones anyway,Ship them anyway";
+
 /// The option to send to SCO for a Done: the one asked for if the line's SCO analysis offers it, else its recommended one.
 ClassMethod Pick(line As %DynamicObject, option As %String) As %DynamicObject
 {
@@ -483,7 +487,7 @@ ClassMethod Pick(line As %DynamicObject, option As %String) As %DynamicObject
 	set it = a.options.%GetIterator()
 	while it.%GetNext(.i, .o) {
 		continue:'o.feasible
-		if (option '= "") && (o.n = option) { set out = {"n":(o.n), "name":(o.name), "recommended":(''o.recommended)}  quit }
+		if (option '= "") && (o.n = option) { set out = {"n":(o.n), "name":(o.name), "recommended":(''o.recommended), "noop":($listfind($listfromstring(..#NOOPS), o.name) > 0)}  quit }
 		set:o.recommended&&(out.n="") rec = {"n":(o.n), "name":(o.name), "recommended":true}
 	}
 	quit $select(out.n'="":out, $data(rec):rec, 1:out)
@@ -718,27 +722,15 @@ ClassMethod DashboardData() As %Status
 	quit $$$OK
 }
 
-/// The PDF of these widget values: made once per distinct content (the demo image makes the default one at build time)
+/// The PDF of these widget values, laid out for this request: its stamp says when the widgets ran, so it is never reused.
 ClassMethod DashboardFile(json As %String, name As %String = "") As %String
 {
-	set h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(json)), f = $get(^FloorLoop("dashPdf", h))
-	if (f '= "") && ##class(%File).Exists(f) { set:name'="" ^FloorLoop("dashPdfLast", name) = f  quit f }
-	// one process lays out a given PDF; the others wait for it. After 25 s a print of the same dashboard made a moment
-	// earlier is better than a gateway timeout
+	set h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(name))
+	// one process lays out a given print at a time; the others wait for it
 	lock +^FloorLoop("dashPdfBuild", h):25
 	set ok = $test
-	if 'ok && (name '= "") { set last = $get(^FloorLoop("dashPdfLast", name))  quit:(last'="")&&##class(%File).Exists(last) last }
-	try {
-		set f = $get(^FloorLoop("dashPdf", h))
-		if '((f '= "") && ##class(%File).Exists(f)) {
-			set f = ..DashboardFilePy(json)
-			// keep it under its own name: the next print of the same content is instant
-			set keep = $piece(f, ".pdf", 1)_"-"_$translate($extract(h, 1, 16), "/+=", "_-")_".pdf"
-			if ##class(%File).CopyFile(f, keep) { set ^FloorLoop("dashPdf", h) = keep, f = keep }
-		}
-	} catch e { lock:ok -^FloorLoop("dashPdfBuild", h)  throw e }
+	try { set f = ..DashboardFilePy(json) } catch e { lock:ok -^FloorLoop("dashPdfBuild", h)  throw e }
 	lock:ok -^FloorLoop("dashPdfBuild", h)
-	set:name'="" ^FloorLoop("dashPdfLast", name) = f
 	quit f
 }
 
@@ -795,10 +787,28 @@ ClassMethod Reset() As %Status
 	quit $$$OK
 }
 
+/// POST /refresh: start what the hourly run does. It runs in the background (a run takes a minute or more on the demo
+/// machine), one at a time and at most one every 5 minutes, since anyone on the public demo can call it.
 ClassMethod Refresh() As %Status
 {
-	write ##class(FloorLoop.Setup).Refresh(##class(FloorLoop.Setup).FeedLive()).%ToJSON()
+	set now = ..Now(), last = $get(^FloorLoop("refreshAt"))
+	if (last '= "") && ((now - last) < 300) {
+		set %response.Status = "429 Too Many Requests"
+		write {"started":false, "message":("A run started "_(now - last)_" s ago; the next one can start in "_(300 - (now - last))_" s.")}.%ToJSON()
+		quit $$$OK
+	}
+	set ^FloorLoop("refreshAt") = now
+	job ##class(FloorLoop.REST).RefreshJob()
+	set %response.Status = "202 Accepted"
+	write {"started":true, "message":"The run started in the background: weather, trucks, damp air, suppliers, store orders, cubes, then SCO Issues. The list shows it in a minute or two."}.%ToJSON()
 	quit $$$OK
+}
+
+ClassMethod RefreshJob()
+{
+	lock +^FloorLoop("refreshRun"):0  else  quit
+	try { do ##class(FloorLoop.Setup).Refresh(##class(FloorLoop.Setup).FeedLive()) } catch e { set ^FloorLoop("refreshErr") = e.DisplayString() }
+	lock -^FloorLoop("refreshRun")
 }
 
 /// GET /stats : the counts the README and numbers.json quote, straight from the tables

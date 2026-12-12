@@ -31,7 +31,8 @@ function pooled(d, name) { const v = kv(d, name); let r = 0, b = 0; v.forEach(x 
 function headline() {
   const open = k => lines.filter(l => l.kind === k && !l.done);
   // counts are what is left to do; the lines already done are named, so the totals on the cards below still add up
-  const dn = k => { const n = lines.filter(l => l.kind === k && l.done).length; return n ? ` (${n} done)` : ""; };
+  // a line closed on an option that fixes nothing (wait, say nothing) is decided, not done: it is named apart
+  const dn = k => { const d = lines.filter(l => l.kind === k && l.done), a = d.filter(accepted).length, n = d.length - a, p = [n && `${n} done`, a && `${a} risk accepted`].filter(Boolean); return p.length ? ` (${p.join(", ")})` : ""; };
   const s = open("supplier").length, st = open("store").length, lo = open("lot").length, tr = open("truck").length, dm = open("damp")[0], la = open("late")[0];
   const today = [s && `call ${pl(s, "supplier")}${dn("supplier")}`, st && `${s ? "" : "call "}${pl(st, "store")}${dn("store")}`].filter(Boolean).join(" and ");
   const parts = [today, la && la.facts.fromStock && `ship ${pl(la.facts.fromStock, "late order")}`, lo && `pull lots of ${pl(lo, "item")}${dn("lot")}`].filter(Boolean);
@@ -48,9 +49,9 @@ function render(d) {
     ["FloorLoopPromisesAtRisk", one(d, "FloorLoopPromisesAtRisk"), `store orders likely to miss the date (at ${pl(stores, "store")})`, true],
     ["FloorLoopLateOrders", one(d, "FloorLoopLateOrders"), "store orders already past the date", false],
     ["FloorLoopLotsToPull", one(d, "FloorLoopLotsToPull"), "lots that must not ship", true],
-    ["FloorLoopExpiringPct", pooled(d, "FloorLoopExpiringPct") + "%", "of stock can't ship (under 21 days of shelf life)", false],
+    ["FloorLoopExpiringPct", pooled(d, "FloorLoopExpiringPct") + "%", "of stock can't ship: 21 days or fewer to its expiry date, counted in calendar days from Fri 11 Dec", false],
     ["FloorLoopDampAir", damp ? damp.facts.hours + " h" : "0 h", damp ? `of damp air ahead from ${fmtT(damp.facts.from)}` : "no damp spell ahead", !!(damp && !damp.done)],
-    ["FloorLoopTrucksToHold", one(d, "FloorLoopTrucksToHold"), `trucks to keep wrapped; a plain RH > 80% rule flags ${rh}, most of them dry`, true],
+    ["FloorLoopTrucksToHold", one(d, "FloorLoopTrucksToHold"), `trucks to keep wrapped; a plain RH > 80% rule flags ${rh} of the trucks on the road`, true],
   ];
   $("#kpis").innerHTML = tiles.map(([k, v, l, hot]) => `<div class="kpi${hot && v && v !== "0 h" ? " hot" : ""}"><div class="v">${esc(v)}</div><div class="l">${esc(l)}</div><div class="k">${k.replace("FloorLoop", "FloorLoop<wbr>")}</div></div>`).join("");
   const share = x => x.details && x.details.baseValue ? 100 * x.details.rawValue / x.details.baseValue : x.value;
@@ -71,20 +72,24 @@ function bars(sel, rows, max, ticks, warn, fmt = v => Math.round(v) + "%") {
 function optsHTML(l, id) {
   const a = l.analysis, o = (a && a.status === "workflow" && a.options || []).filter(x => x.feasible);
   // SCO's issue analysis of this line is still running (just raised, or reopened by Undo): say so instead of showing nothing
-  if (a && !l.done && ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"].includes(a.status)) return `<div class="opts" role="status"><span class="ol">SCO's options</span>SCO's issue analysis is working them out\u2026</div>`;
+  if (a && !l.done && ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"].includes(a.status)) return `<div class="opts" role="status"><span class="ol">Options from SCO's issue analysis</span>SCO's issue analysis is working them out\u2026</div>`;
   if (o.length < 2) return "";
   const usd = v => "USD " + Math.round(v).toLocaleString("en-US");
   // what SCO's analysis says each option costs or does: the first sentence of the scenario's supporting data (the rest on hover)
   const lead = s => String(s || "").split(/(?<=\.)\s/)[0];
-  return `<div class="opts" role="radiogroup" aria-label="SCO's options for this line"><span class="ol">SCO's options</span>${o.map(x => `<label class="opt" title="${esc([x.description, x.data].filter(Boolean).join(" "))}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${x.recommended ? " checked" : ""}><b>${esc(x.n)}</b> <span class="on">${esc(x.name)}</span>${x.recommended ? ' <span class="c">recommended</span>' : ""}${lead(x.data) ? ` <span class="od">${esc(lead(x.data))}</span>` : !x.recommended && x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
+  return `<div class="opts" role="radiogroup" aria-label="Options from SCO's issue analysis for this line"><span class="ol">Options from SCO's issue analysis</span>${o.map(x => `<label class="opt" title="${esc([x.description, x.data].filter(Boolean).join(" "))}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${(drafts.get(id)?.option ? drafts.get(id).option === x.n : x.recommended) ? " checked" : ""}><b>${esc(x.n)}</b> <span class="on">${esc(x.name)}</span>${x.recommended ? ' <span class="c">recommended</span>' : ""}${lead(x.data) ? ` <span class="od">${esc(lead(x.data))}</span>` : !x.recommended && x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
 }
+const accepted = l => !!(l.done && (l.accepted || /accepted the risk/.test(l.sco?.note || "")));
+// what was picked or typed on an open line survives a filter switch or a list refresh, until Done
+const drafts = new Map();
 function pickedOpt(root) { const r = root.querySelector('.opts input:checked'); return r ? r.value : ""; }
 function lineHTML(l) {
   const sco = l.sco || {};
   const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
-  const doneRow = `<div class="sco"><b>\u2713 Done${l.doneAt ? " at " + esc(String(l.doneAt).slice(11, 16)) + " UTC" : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`;
-  const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
-  return `<li class="${l.kind}${l.done ? " done" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
+  const doneRow = accepted(l) ? `<div class="sco risk"><b>Risk accepted${l.doneAt ? " at " + esc(String(l.doneAt).slice(11, 16)) + " UTC" : ""}${doneBy ? " by " + esc(doneBy) : ""}: nothing was fixed, ${esc(l.atStakeText)} stays at stake.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} as a decision, with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`
+    : `<div class="sco"><b>\u2713 Done${l.doneAt ? " at " + esc(String(l.doneAt).slice(11, 16)) + " UTC" : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`;
+  const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)" value="${esc(drafts.get(l.key)?.note || "")}"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${sco.total === 1 ? "SCO Issue" : sco.total + " SCO Issues"}</a></div>`;
+  return `<li class="${l.kind}${l.done ? " done" : ""}${accepted(l) ? " risk" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
     <div class="hd"><span class="kind">${KIND[l.kind]}${l.kind === "supplier" && (l.facts?.shortParts || []).length ? ` <span class="flag" title="Ranked first: this call fixes a part the DC is short of">\u00b7 short part, so first</span>` : ""}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
     <div class="t">${esc(l.title)}</div>${l.do ? `<div class="do">${esc(l.do)}</div><details class="why"><summary>Why, and the numbers</summary><div class="d">${esc(l.detail)}</div></details>` : `<div class="d">${esc(l.detail)}</div>`}${l.done ? doneRow : optsHTML(l, l.key) + openRow}</li>`;
 }
@@ -145,6 +150,7 @@ $("#lines").addEventListener("click", async e => {
       b.textContent = "Closing\u2026";
       const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note, option, who: $("#who").value.trim()})});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+      drafts.delete(key);
       toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${[j.note, note].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`);
       await loadLive();
       // the IRIS BI cube behind the KPI tile rebuilds in the background: read the tiles once more when it is done
@@ -152,6 +158,11 @@ $("#lines").addEventListener("click", async e => {
     } catch (err) { b.disabled = false; b.textContent = "Done"; toast("Couldn't close it: " + err.message + ". Try again."); }
   }
 });
+// keep what was typed or picked on a line, so a filter switch or a list refresh doesn't throw it away
+const keepDraft = e => { const li = e.target.closest("li[data-k]"); if (!li || !e.target.matches("input.note, .opts input")) return; const k = li.dataset.k, d = drafts.get(k) || {}; if (e.target.matches("input.note")) d.note = e.target.value; else d.option = e.target.value; drafts.set(k, d); };
+$("#lines").addEventListener("input", keepDraft); $("#lines").addEventListener("change", keepDraft);
+// a printed dashboard runs every widget first: say so while the new tab loads
+document.addEventListener("click", e => { const a = e.target.closest('a[href*="dashboard.pdf"], a[href*="report.pdf"]'); if (a) toast("Running every widget of the IRIS BI dashboard for the print: the PDF opens in a new tab in about 10 seconds."); });
 document.querySelectorAll(".tabs button").forEach(b => b.addEventListener("click", () => {
   filter = b.dataset.f; document.querySelectorAll(".tabs button").forEach(x => x.setAttribute("aria-pressed", x === b)); renderLines();
 }));

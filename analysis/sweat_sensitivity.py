@@ -14,7 +14,7 @@ def run():
     rows = []
     for s in ships:
         ship = sweat._ts(s["actualShipDate"]); arr = sweat._ts(s["actualTimeOfArrival"]) or sweat._ts(s["estimatedTimeOfArrival"])
-        if ship and arr and arr in W:
+        if ship and arr and arr in W and arr >= config.AS_OF:   # on the road: the same trucks the app checks
             rows.append((s["uid"], s["supplierId"], ship, arr) + tuple(W[arr]))
     def holds(tau, start, margin=config.HOLD_MARGIN_C):
         old = config.CARGO_START_C; config.CARGO_START_C = start

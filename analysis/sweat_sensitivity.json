@@ -1,266 +1,266 @@
 {
- "trucks": 110,
- "base": {
-  "tau_h": 7,
-  "start_c": 18,
-  "hold": 7
- },
- "rhAlarm": 48,
- "alarmDryBase": 41,
- "runs": [
-  {
-   "tau_h": 3.5,
-   "start_c": 12,
-   "hold": 9,
-   "ofTheSeven": 7,
-   "newOnes": 2,
-   "alarmDryNowWet": 2
+  "trucks": 62,
+  "base": {
+    "tau_h": 7,
+    "start_c": 18,
+    "hold": 7
   },
-  {
-   "tau_h": 3.5,
-   "start_c": 15,
-   "hold": 9,
-   "ofTheSeven": 7,
-   "newOnes": 2,
-   "alarmDryNowWet": 2
-  },
-  {
-   "tau_h": 3.5,
-   "start_c": 18,
-   "hold": 9,
-   "ofTheSeven": 7,
-   "newOnes": 2,
-   "alarmDryNowWet": 2
-  },
-  {
-   "tau_h": 3.5,
-   "start_c": 21,
-   "hold": 9,
-   "ofTheSeven": 7,
-   "newOnes": 2,
-   "alarmDryNowWet": 2
-  },
-  {
-   "tau_h": 5,
-   "start_c": 12,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 5,
-   "start_c": 15,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 5,
-   "start_c": 18,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 5,
-   "start_c": 21,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 7,
-   "start_c": 12,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 7,
-   "start_c": 15,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 7,
-   "start_c": 18,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 7,
-   "start_c": 21,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 10,
-   "start_c": 12,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 10,
-   "start_c": 15,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 10,
-   "start_c": 18,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 10,
-   "start_c": 21,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 14,
-   "start_c": 12,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 14,
-   "start_c": 15,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 14,
-   "start_c": 18,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 14,
-   "start_c": 21,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 24,
-   "start_c": 12,
-   "hold": 8,
-   "ofTheSeven": 7,
-   "newOnes": 1,
-   "alarmDryNowWet": 1
-  },
-  {
-   "tau_h": 24,
-   "start_c": 15,
-   "hold": 7,
-   "ofTheSeven": 6,
-   "newOnes": 1,
-   "alarmDryNowWet": 1
-  },
-  {
-   "tau_h": 24,
-   "start_c": 18,
-   "hold": 7,
-   "ofTheSeven": 6,
-   "newOnes": 1,
-   "alarmDryNowWet": 1
-  },
-  {
-   "tau_h": 24,
-   "start_c": 21,
-   "hold": 7,
-   "ofTheSeven": 6,
-   "newOnes": 1,
-   "alarmDryNowWet": 1
-  },
-  {
-   "dockDewShift_c": -1,
-   "hold": 5,
-   "ofTheSeven": 5,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "dockDewShift_c": 1,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "arrivalShift_h": -3,
-   "hold": 8,
-   "ofTheSeven": 3,
-   "newOnes": 5,
-   "alarmDryNowWet": 0
-  },
-  {
-   "arrivalShift_h": 3,
-   "hold": 11,
-   "ofTheSeven": 7,
-   "newOnes": 4,
-   "alarmDryNowWet": 4
-  },
-  {
-   "arrivalShift_h": 6,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 7,
-   "start_c": 18,
-   "margin_c": 0,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 7,
-   "start_c": 18,
-   "margin_c": 0.5,
-   "hold": 7,
-   "ofTheSeven": 7,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  },
-  {
-   "tau_h": 7,
-   "start_c": 18,
-   "margin_c": 1.5,
-   "hold": 6,
-   "ofTheSeven": 6,
-   "newOnes": 0,
-   "alarmDryNowWet": 0
-  }
- ]
+  "rhAlarm": 15,
+  "alarmDryBase": 8,
+  "runs": [
+    {
+      "tau_h": 3.5,
+      "start_c": 12,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 3.5,
+      "start_c": 15,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 3.5,
+      "start_c": 18,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 3.5,
+      "start_c": 21,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 5,
+      "start_c": 12,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 5,
+      "start_c": 15,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 5,
+      "start_c": 18,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 5,
+      "start_c": 21,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 7,
+      "start_c": 12,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 7,
+      "start_c": 15,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 7,
+      "start_c": 18,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 7,
+      "start_c": 21,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 10,
+      "start_c": 12,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 10,
+      "start_c": 15,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 10,
+      "start_c": 18,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 10,
+      "start_c": 21,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 14,
+      "start_c": 12,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 14,
+      "start_c": 15,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 14,
+      "start_c": 18,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 14,
+      "start_c": 21,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 24,
+      "start_c": 12,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 24,
+      "start_c": 15,
+      "hold": 6,
+      "ofTheSeven": 6,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 24,
+      "start_c": 18,
+      "hold": 6,
+      "ofTheSeven": 6,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 24,
+      "start_c": 21,
+      "hold": 6,
+      "ofTheSeven": 6,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "dockDewShift_c": -1,
+      "hold": 5,
+      "ofTheSeven": 5,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "dockDewShift_c": 1,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "arrivalShift_h": -3,
+      "hold": 3,
+      "ofTheSeven": 3,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "arrivalShift_h": 3,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "arrivalShift_h": 6,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 7,
+      "start_c": 18,
+      "margin_c": 0,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 7,
+      "start_c": 18,
+      "margin_c": 0.5,
+      "hold": 7,
+      "ofTheSeven": 7,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    },
+    {
+      "tau_h": 7,
+      "start_c": 18,
+      "margin_c": 1.5,
+      "hold": 6,
+      "ofTheSeven": 6,
+      "newOnes": 0,
+      "alarmDryNowWet": 0
+    }
+  ]
 }

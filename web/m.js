@@ -17,19 +17,20 @@ async function retry(fn, g) {
 function optsHTML(l, id) {
   const a = l.analysis, o = (a && a.status === "workflow" && a.options || []).filter(x => x.feasible);
   // SCO's issue analysis of this line is still running (just raised, or reopened by Undo): say so instead of showing nothing
-  if (a && !l.done && ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"].includes(a.status)) return `<div class="opts" role="status"><span class="ol">SCO's options</span>SCO's issue analysis is working them out\u2026</div>`;
+  if (a && !l.done && ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"].includes(a.status)) return `<div class="opts" role="status"><span class="ol">Options from SCO's issue analysis</span>SCO's issue analysis is working them out\u2026</div>`;
   if (o.length < 2) return "";
   const usd = v => "USD " + Math.round(v).toLocaleString("en-US");
   // what SCO's analysis says each option costs or does: the first sentence of the scenario's supporting data (the rest on hover)
   const lead = s => String(s || "").split(/(?<=\.)\s/)[0];
-  return `<div class="opts" role="radiogroup" aria-label="SCO's options for this line"><span class="ol">SCO's options</span>${o.map(x => `<label class="opt" title="${esc([x.description, x.data].filter(Boolean).join(" "))}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${x.recommended ? " checked" : ""}><b>${esc(x.n)}</b> <span class="on">${esc(x.name)}</span>${x.recommended ? ' <span class="c">recommended</span>' : ""}${lead(x.data) ? ` <span class="od">${esc(lead(x.data))}</span>` : !x.recommended && x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
+  return `<div class="opts" role="radiogroup" aria-label="Options from SCO's issue analysis for this line"><span class="ol">Options from SCO's issue analysis</span>${o.map(x => `<label class="opt" title="${esc([x.description, x.data].filter(Boolean).join(" "))}"><input type="radio" name="o-${id}" value="${esc(x.n)}"${x.recommended ? " checked" : ""}><b>${esc(x.n)}</b> <span class="on">${esc(x.name)}</span>${x.recommended ? ' <span class="c">recommended</span>' : ""}${lead(x.data) ? ` <span class="od">${esc(lead(x.data))}</span>` : !x.recommended && x.cost ? ` <span class="c">${usd(x.cost)} at stake</span>` : ""}</label>`).join("")}</div>`;
 }
 function pickedOpt(root) { const r = root.querySelector('.opts input:checked'); return r ? r.value : ""; }
 async function line(key, g) {
   const l = await get(API + "/lines/" + encodeURIComponent(key));
   if (g !== gen) return;
   if (l.error) { main.innerHTML = `<h1>${l.error === "server" ? "Server error" : "No such line"}</h1><p class="d">${esc(l.message)}</p>`; return; }
-  if (l.done) { main.innerHTML = `<div class="kind">Done \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}</p><button class="btn ghost" id="undo">Undo: put it back on the list</button><div class="after" id="after"></div>`; undoBtn(key, g); return; }
+  const risk = l.done && (l.accepted || /accepted the risk/.test(l.sco?.note || ""));
+  if (l.done) { main.innerHTML = `<div class="kind">${risk ? "Risk accepted, nothing fixed" : "Done"} \u00b7 line ${l.n || ""}</div><h1>${esc(l.title || "This one is already done")}</h1><p class="d">${esc(l.message || "")}${l.sco && l.sco.note ? ` SCO's note: \u201c${esc(l.sco.note)}\u201d.` : ""}</p><button class="btn ghost" id="undo">Undo: put it back on the list</button><div class="after" id="after"></div>`; undoBtn(key, g); return; }
   if (l.error) { main.innerHTML = `<h1>No such line</h1><p class="d">${esc(l.message)}</p>`; return; }
   main.innerHTML = `<div class="kind ${l.kind}">${KIND[l.kind]} \u00b7 line ${l.n}</div><h1>${esc(l.title)}</h1>${l.atStakeText ? `<p class="money">${esc(l.atStakeText)} at stake</p>` : ""}${l.do ? `<p class="do">${esc(l.do)}</p><details class="why"><summary>Why, and the numbers</summary><p class="d">${esc(l.detail)}</p></details>` : `<p class="d">${esc(l.detail)}</p>`}${optsHTML(l, "m")}
     <label class="sr" for="who">Your name for SCO's record</label><input id="who" class="note" maxlength="30" autocomplete="name" placeholder="Your name (optional)" value="${esc(savedWho())}">
@@ -67,11 +68,21 @@ async function lot(code, gtin, g) {
     ${check ? `<p class="d">${j.datesOk ? `By its dates lot <b>${esc(j.lot)}</b> could ship. Hold the carton until the label and the lot match.` : `Hold the carton until the label and the lot match.${j.takeInstead ? ` For ${esc(j.itemName)}, take lot <b>${esc(j.takeInstead.lot)}</b>.` : ""}`}</p>` : ship ? (j.isFefoPick ? '<p class="d">Oldest lot that can still ship: take this one.</p>' : `<p class="d">It can ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner: take that first.</p>`)
            : (j.takeInstead ? `<p class="d">Stores need 21 days of shelf life. Take lot <b>${esc(j.takeInstead.lot)}</b> instead: expires ${esc(fmtD(j.takeInstead.expires))}, ${fmtN(j.takeInstead.quantity)} units.</p>` : '<p class="d">No lot of this item can ship.</p>')}`;
 }
+// no line in the link: the list itself, one tap per line (the full page with tiles and charts is the desktop view)
+async function list(g) {
+  const j = await get(API + "/lines");
+  if (g !== gen) return;
+  if (j.error) { main.innerHTML = `<h1>Server error</h1><p class="d">${esc(j.message)}</p>`; return; }
+  const ls = j.lines || [], open = ls.filter(l => !l.done).length;
+  const row = l => `<li${l.done ? ' class="done"' : ""}><a href="#l=${encodeURIComponent(l.key)}"><span class="n">${l.n}</span><span class="tt"><span class="kind ${l.kind}">${KIND[l.kind]}${l.done ? " \u00b7 closed" : ""}</span>${esc(l.title)}</span><span class="m">${esc(l.atStakeText || "")}</span></a></li>`;
+  const sec = (w, h) => { const s = ls.filter(l => l.when === w); return s.length ? `<h2>${h}</h2><ol class="mlist">${s.map(row).join("")}</ol>` : ""; };
+  main.innerHTML = `<div class="kind">Floor Loop \u00b7 CrunchCo DC</div><h1>${open} lines open</h1><p class="d">Tap a line to see what to do and mark it done. <a href="./">Full page</a></p>${sec("today", "Today, Fri 11 Dec")}${sec("monday", "Monday 14 Dec")}`;
+}
 function route() {
   const h = new URLSearchParams(location.hash.slice(1));
   const g = ++gen; window.scrollTo(0, 0);
   if (h.get("l")) retry(() => line(h.get("l"), g), g);
   else if (h.get("lot")) retry(() => lot(h.get("lot"), h.get("gtin"), g), g);
-  else location.replace("./");
+  else retry(() => list(g), g);
 }
 addEventListener("hashchange", route); route();
