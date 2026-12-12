@@ -3,7 +3,7 @@ Today (Friday 11 Dec, the data's as-of day): suppliers to call, stores to call, 
 spell and the inbound trucks that will sweat. A line stays on the list after it is done, with SCO's own record of the
 closed Issue (time, who, resolution note), so the numbers never shift under the reader."""
 import collections, datetime as dt, iris
-from . import config, db, gs1, money
+from . import act, config, db, gs1, money
 
 KPI_SUPPLIER = "FloorLoopSuppliersToCall"; KPI_DAMP = "FloorLoopDampAir"
 KPI_TRUCK = "FloorLoopTrucksToHold"; KPI_LOT = "FloorLoopLotsToPull"; KPI_PROMISE = "FloorLoopPromisesAtRisk"
@@ -52,6 +52,8 @@ def _line(key, kind, when, title, detail, stake, iss, objects, facts=None, do=""
             "accepted": bool(done and last and "accepted the risk" in (last["resolutionNote"] or "")),
             "sco": {"note": last["resolutionNote"], "user": last["resolutionUser"], "closed": str(last["closeTime"]),
                     "open": len(iss) - len(closed), "total": len(iss)} if last else {"open": len(iss), "total": len(iss)},
+            # an order or a hold the pick made in SCO's data (purchase order, inventory status)
+            "acted": act.acted([i["uid"] for i in closed]) if closed else [],
             "analysis": analysis(iss)}
 
 def analysis(iss):
@@ -143,7 +145,7 @@ def build(host=""):
                            {"hours": d["hours"], "maxRH": d["maxRH"], "maxDew": d["maxDewC"], "indoorRH": d["indoorRH"], "from": str(d["spellFrom"])},
                            "Keep dock doors shut between trucks and stage nothing sweet by the doors."))
     # 5. trucks that will sweat (Monday)
-    tr = {r["shipment"]: r for r in db.q("SELECT shipment, supplierName, origin, eta, cargoC, dockDewC, dockRH, margin, wrapHours, verdict FROM FloorLoop_Data.Truck")}
+    tr = {r["shipment"]: r for r in db.q("SELECT shipment, supplierName, origin, shipped, eta, cargoC, dockDewC, dockRH, margin, wrapHours, verdict FROM FloorLoop_Data.Truck")}
     cargo = collections.defaultdict(list)
     for r in db.q("SELECT l.supplyShipmentId, l.productId, l.quantityShipped FROM SC_Data.SupplyShipmentLine l JOIN FloorLoop_Data.Truck t ON t.shipment = l.supplyShipmentId"):
         cargo[r["supplyShipmentId"]].append((r["productId"], float(r["quantityShipped"] or 0)))
@@ -155,8 +157,8 @@ def build(host=""):
         what = ", ".join("%s %s" % ("{:,}".format(int(q)), names.get(p, p)) for p, q in sorted(c, key=lambda x: -x[1]))
         wh = int(t["wrapHours"] or 1)
         lines.append(_line("T-" + t["shipment"][:8], "truck", "monday", "Truck %s from %s: keep it wrapped %s" % (t["shipment"][:4].upper(), city, _n(wh, "hour")),
-                           "%s, due %s with %s. Cartons about %.1f°C, dock dew point %.1f°C: water will form on them (%.1f°C margin). Leave the stretch wrap on for %s indoors: by then the cartons are 1°C above the dew point and stay dry when unwrapped." %
-                           (t["supplierName"], _day(t["eta"]), what or "its load", t["cargoC"], t["dockDewC"], t["margin"], _n(wh, "hour")),
+                           "%s, due %s with %s. %s Cartons about %.1f°C, dock dew point %.1f°C: water will form on them (%.1f°C margin). Leave the stretch wrap on for %s indoors: by then the cartons are 1°C above the dew point and stay dry when unwrapped." %
+                           (t["supplierName"], _day(t["eta"]), what or "its load", _road(t), t["cargoC"], t["dockDewC"], t["margin"], _n(wh, "hour")),
                            sum(money.value(p, q) for p, q in c), [i], [t["shipment"]],
                            {"margin": t["margin"], "rh": t["dockRH"], "eta": str(t["eta"]), "shipment": t["shipment"], "wrapHours": wh},
                            "Leave the wrap on %s after unloading: cartons %.1f°C, dock dew point %.1f°C." % (_n(wh, "hour"), t["cargoC"], t["dockDewC"])))
@@ -164,6 +166,15 @@ def build(host=""):
         l["n"] = n
         l["url"] = "%s/floorloop/m.html#l=%s" % (host, l["key"])
     return lines
+
+def _road(t):
+    """How long SCO's shipment record has the load on the road: a short route can still be days in cold air."""
+    try:
+        h = (dt.datetime.strptime(str(t["eta"])[:16], "%Y-%m-%d %H:%M") - dt.datetime.strptime(str(t["shipped"])[:16], "%Y-%m-%d %H:%M")).total_seconds() / 3600
+    except Exception:
+        return ""
+    span = _n(int(round(h / 24)), "day") if h >= 48 else _n(int(round(h)), "hour")
+    return "SCO's record has it on the road %s (shipped %s), in winter air the whole way." % (span, _day(t["shipped"])) if h >= 1 else ""
 
 def _odds_phrase(odds):
     lo, hi = round(100 * min(odds)), round(100 * max(odds))

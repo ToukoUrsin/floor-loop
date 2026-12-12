@@ -81,6 +81,13 @@ function optsHTML(l, id) {
 }
 // when the floor closed it, on the wall clock (the list itself is the data's Friday 11 Dec 09:00)
 const doneWhen = s => { const d = String(s); return `on ${+d.slice(8, 10)} ${["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][+d.slice(5, 7) - 1]} at ${d.slice(11, 16)} UTC`; };
+// what the pick changed in SCO's data: a purchase order to the backup, or lots on hold in SCO's inventory
+const actedTxt = l => {
+  const a = l.acted || [], po = a.filter(x => x.kind === "po"), hold = a.filter(x => x.kind === "hold");
+  const D = "/api/SC/scdata/v1";
+  return po.map(x => ` <span class="acted">Purchase order <a href="${D}/purchaseorders/${encodeURIComponent(x.po)}" target="_blank" rel="noopener">${esc(x.number)}</a> is in SCO: ${esc(x.lines.map(y => `${fmtN(y.qty)} ${y.name}`).join(" and "))} from ${esc(x.supplier)}, ${usd(x.value)}, due ${esc(x.dueText)}.</span>`).join("")
+    + hold.map(h => { const xs = h.lots || []; return ` <span class="acted">${xs.length === 1 ? "Lot" : "Lots"} ${xs.slice(0, 6).map(x => `<a href="${D}/productinventories/${encodeURIComponent(x.inventory)}" target="_blank" rel="noopener">${esc(x.lot)}</a>`).join(", ")}${xs.length > 6 ? ` and ${xs.length - 6} more` : ""} ${xs.length === 1 ? "is" : "are"} on hold in SCO's inventory.</span>`; }).join("");
+};
 const accepted = l => !!(l.done && (l.accepted || /accepted the risk/.test(l.sco?.note || "")));
 // what was picked or typed on an open line survives a filter switch or a list refresh, until Done
 const drafts = new Map();
@@ -98,8 +105,8 @@ function pickedOpt(root) { const r = root.querySelector('.opts input:checked'); 
 function lineHTML(l) {
   const sco = l.sco || {}, nIss = sco.total ?? (l.issues || []).length;
   const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
-  const doneRow = accepted(l) ? `<div class="sco risk"><b>Risk accepted${l.doneAt ? " " + esc(doneWhen(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}: nothing was fixed, ${esc(l.atStakeText)} stays at stake.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} as a decision, with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`
-    : `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(doneWhen(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a> <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`;
+  const doneRow = accepted(l) ? `<div class="sco risk"><b>Risk accepted${l.doneAt ? " " + esc(doneWhen(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}: nothing was fixed, ${esc(l.atStakeText)} stays at stake.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} as a decision, with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a>${actedTxt(l)} <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`
+    : `<div class="sco"><b>\u2713 Done${l.doneAt ? " " + esc(doneWhen(l.doneAt)) : ""}${doneBy ? " by " + esc(doneBy) : ""}.</b> SCO closed ${sco.total === 1 ? "its Issue" : `all ${sco.total} Issues`} with the note \u201c${esc(sco.note)}\u201d. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SCO's record</a>${actedTxt(l)} <button class="undo" type="button" data-undo="${l.key}">Undo</button></div>`;
   const openRow = `<div class="row"><label class="sr" for="n-${l.key}">Note for SCO</label><input class="note" id="n-${l.key}" maxlength="200" placeholder="Note for SCO (optional)" value="${esc(drafts.get(l.key)?.note || "")}"><button class="btn" data-done="${l.key}">Done</button><button class="btn ghost" data-qr="${l.key}">QR</button><a class="rec" href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">${nIss === 1 ? "SCO Issue" : nIss + " SCO Issues"}</a></div>`;
   return `<li class="${l.kind}${l.done ? " done" : ""}${accepted(l) ? " risk" : ""}" data-k="${l.key}"><span class="no">${l.n}</span>
     <div class="hd"><span class="kind">${KIND[l.kind]}${l.kind === "supplier" && (l.facts?.shortParts || []).length ? ` <span class="flag" title="Ranked first: this call fixes a part the DC is short of">\u00b7 short part, so first</span>` : ""}</span><span class="money" title="${esc(STAKE[l.kind])}">${esc(l.atStakeText)}</span></div>
@@ -152,7 +159,7 @@ $("#lines").addEventListener("click", async e => {
       undone.set(b.dataset.undo, Date.now()); lines = applyUndone(lines); renderLines();
       toast(j.message); await loadLive();
       settleTiles();
-    } catch (err) { b.disabled = false; b.textContent = "Undo"; toast("Couldn't undo it: " + err.message + ". Try again."); }
+    } catch (err) { b.disabled = false; b.textContent = "Undo"; toast("Couldn't undo it: " + err.message + ". Try again."); loadLive().catch(() => {}); }
     return;
   }
   if (b.dataset.done) {
@@ -263,7 +270,7 @@ async function checkLot(raw) {
             : j.readAs && j.readAs !== j.lot ? `<p>Read \u201c${esc(raw.slice(0, 60))}\u201d as lot ${esc(j.lot)}.</p>` : "";
   v.className = "verdict on " + (ship ? "yes" : "no");
   v.innerHTML = `<div class="big">${ship ? "Ship it" : check ? "Check the carton" : "Don't ship"}</div>${how}
-    ${j.warning ? `<p class="warn"><b>${esc(j.warning)}</b></p>` : ""}
+    ${j.warning ? `<p class="warn"><b>${esc(j.warning)}</b></p>` : ""}${j.held ? `<p><b>On hold in SCO's inventory:</b> the floor pulled it with Done on its line.</p>` : ""}
     <p><b>${esc(j.itemName)}</b>, lot ${esc(j.lot)}: expires ${esc(fmtD(j.expires))}, ${j.daysLeft <= 0 ? "already expired" : pl(j.daysLeft, "day") + " left"}.</p>
     ${check ? `<p>${j.datesOk ? `By its dates lot <b>${esc(j.lot)}</b> could ship. Hold the carton until the label and the lot match.` : `Hold the carton until the label and the lot match.${j.takeInstead ? ` For ${esc(j.itemName)}, take lot <b>${esc(j.takeInstead.lot)}</b> instead.` : ""}`}</p>` : ship ? (j.isFefoPick ? "<p>This is the oldest lot that can still ship.</p>" : `<p>Fine to ship, but lot <b>${esc(j.fefoLot?.lot)}</b> expires sooner and should go first.</p>`)
            : (j.takeInstead ? `<p>Take lot <b>${esc(j.takeInstead.lot)}</b> instead (expires ${esc(fmtD(j.takeInstead.expires))}, ${fmtN(j.takeInstead.quantity)} units).${j.takeInstead.note ? ` <i>${esc(j.takeInstead.note)}</i>` : ""}</p>` : "<p>No lot of this item can ship.</p>")}`;
@@ -318,6 +325,8 @@ async function proof() {
   } catch { $("#proof").innerHTML = '<p class="note">Backtest numbers are in the README.</p>'; }
 }
 
+// back from the phone page or a print (the browser's back-forward cache): read the list again, it may have changed
+addEventListener("pageshow", e => { if (e.persisted && live) loadLive().catch(() => {}); });
 async function loadLive() {
   const [d, l, w, st] = await Promise.all([get(API + "/dashboard", 20000), get(API + "/lines", 20000), get(API + "/weather").catch(() => null), get(API + "/stats").catch(() => null)]);
   lines = applyUndone(l.lines); reopenMin = l.reopenMinutes || 0; live = true; renderLines(); render(d); if (w) chart(w); if (st) edgeTrucks(st.trucks);

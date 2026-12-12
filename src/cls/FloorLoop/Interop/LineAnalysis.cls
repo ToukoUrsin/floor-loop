@@ -92,6 +92,26 @@ ClassMethod Analyse(context As SC.Core.BP.IssueContext) As %Status
 	quit $$$OK
 }
 
+/// Carries out the picked option in SCO's data when it is an order or a hold (floorloop/act.py); "" when it changes no data.
+ClassMethod Act(uid As %String, pick As %String) As %String [ Language = python ]
+{
+import floorloop.act as A
+return A.apply(uid, pick)
+}
+
+/// Takes what the picks on these Issues (a JSON array of uids) did back out of SCO's data: Undo, reopen, reset.
+ClassMethod Unact(uids As %String) As %Integer [ Language = python ]
+{
+import json, floorloop.act as A
+return A.undo(json.loads(uids or "[]"))
+}
+
+ClassMethod UnactAll() As %Integer [ Language = python ]
+{
+import floorloop.act as A
+return A.undo_all()
+}
+
 ClassMethod Facts(uid As %String) As %String [ Language = python ]
 {
 import floorloop.analysis as A
@@ -105,7 +125,11 @@ ClassMethod Chosen(context As SC.Core.BP.IssueContext)
 	if pick = "" { set an.status = "terminated", an.statusMessage = "Task cancelled (list reset): no option was chosen."  do an.%Save()  quit }
 	for i=1:1:an.scenarios.Count() { set s = an.scenarios.GetAt(i)  if s.optionNumber = pick { set an.actionTaken = $extract(pick_": "_s.optionName, 1, 128)  quit } }
 	set an.resolution = "workflowAction", an.status = "completed"
+	// an order or a hold the floor picked is carried out in SCO's own data (purchase order, inventory status)
+	set act = ..Act(context.uid, an.actionTaken)
+	if act '= "" { try { set an.statusMessage = $extract({}.%FromJSON(act).message, 1, 250) } catch { } }
 	do an.%Save()
+	do:act'="" ##class(FloorLoop.REST).PatchActed(context.uid, act)
 	// SCO's completeissueworkflow marks the Issue "workflow action triggered" a few seconds after it completed this task;
 	// the success report waits for that in its own job, so this process (one job for all lines) is free for the next pick
 	job ##class(FloorLoop.Interop.LineAnalysis).Succeeded(context.uid)

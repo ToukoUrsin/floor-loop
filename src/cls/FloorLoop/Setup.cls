@@ -80,6 +80,8 @@ ClassMethod Refresh(live As %Boolean = 1) As %DynamicObject
 
 ClassMethod Reset() As %String
 {
+	// orders and holds the floor's picks made in SCO's data go first
+	do ##class(FloorLoop.Interop.LineAnalysis).UnactAll()
 	&sql(UPDATE FloorLoop_Data.Truck SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(UPDATE FloorLoop_Data.Promise SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(UPDATE FloorLoop_Data.SupplierCall SET action = NULL, actionAt = NULL, actionBy = NULL)
@@ -120,7 +122,7 @@ ClassMethod Reopen(m As %Integer = 10) As %String
 
 ClassMethod ReopenPy(m As %Integer) As %String [ Language = python ]
 {
-import json, datetime as dt, floorloop.db as db
+import json, datetime as dt, floorloop.db as db, floorloop.act as A
 cut = (dt.datetime.utcnow() - dt.timedelta(minutes=int(m))).strftime("%Y-%m-%d %H:%M:%S")
 now = dt.datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
 T = [("FloorLoop_Data.Truck", "shipment", "FloorLoopTrucksToHold", "FloorLoopTruck"),
@@ -137,7 +139,8 @@ for t, k, kpi, cube in T:
             db.run("DELETE FROM FloorLoop_Data.LotAction WHERE lot = ?", key)
         else:
             db.run("UPDATE %s SET action = NULL, actionAt = NULL, actionBy = NULL WHERE %s = ?" % (t, k), key)
-        # the same Issues open again, keeping what the Done wrote on them
+        # an order or a hold its pick made in SCO's data goes, then the same Issues open again, keeping what the Done wrote on them
+        A.undo([r["u"] for r in db.q("SELECT uid AS u FROM SC_Data.Issue WHERE triggerObjectId = ? AND impactedObjectId = ? AND status <> 'open'", kpi, key)])
         db.run("UPDATE SC_Data.Issue SET status = 'open', closeTime = NULL, resolutionUser = NULL, lastUpdatedTime = ?, "
                "resolutionNote = SUBSTRING(? || resolutionNote, 1, 512) WHERE triggerObjectId = ? AND impactedObjectId = ? AND status <> 'open'",
                now, "Reopened %s UTC: the public demo reopens a done line after %d minutes. Before that: " % (now, int(m)), kpi, key)

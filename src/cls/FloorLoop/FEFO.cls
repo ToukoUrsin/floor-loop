@@ -43,7 +43,7 @@ ClassMethod Verdict(lotCode As %String, gtin As %String = "") As %DynamicObject
 	if r.lot = "" quit {"found":false, "code":(lotCode), "read":(r.read), "message":(r.message), "didYouMean":(r.didYouMean), "isItem":(r.%Get("isItem"))}
 	set input = lotCode, lotCode = r.lot
 	set:gtin="" gtin = r.gtin
-	&sql(SELECT uid, productId, siteLocationId, lotNumber, expirationDate, quantity INTO :uid, :item, :site, :lotno, :exp, :qty
+	&sql(SELECT uid, productId, siteLocationId, lotNumber, expirationDate, quantity, status INTO :uid, :item, :site, :lotno, :exp, :qty, :invst
 	     FROM SC_Data.ProductInventory WHERE lotNumber = :lotCode OR uid = :lotCode)
 	if SQLCODE quit {"found":false, "code":(lotCode)}
 	set n = ..Next(item, site)
@@ -51,6 +51,8 @@ ClassMethod Verdict(lotCode As %String, gtin As %String = "") As %DynamicObject
 	set band = ##class(FloorLoop.Util).LotBand(exp, qty)
 	set v = {"found":true, "lot":(lotno), "uid":(uid), "item":(item), "itemName":(n.itemName), "expires":($piece(exp," ")), "daysLeft":(d - today), "quantity":(+qty), "band":(band), "windowDays":(n.windowDays)}
 	set v.ship = $select(band="Shippable":1, 1:0)
+	// the floor pulled it with Done on its line: SCO's inventory has it on hold
+	do:invst="Hold" v.%Set("held", 1, "boolean")
 	set v.verdict = $select(v.ship:"SHIP", 1:"DON'T SHIP")
 	set v.takeInstead = $select(v.ship:"", $isobject(n.lot):n.lot, 1:"")
 	set v.fefoLot = n.lot
@@ -64,7 +66,9 @@ ClassMethod Verdict(lotCode As %String, gtin As %String = "") As %DynamicObject
 			set v.warning = "The label's GTIN is for "_##class(FloorLoop.Util).ProductName(gi)_", but lot "_lotno_" is "_n.itemName_". Check the carton before it ships."
 		}
 		// a label that doesn't match the lot (or a GTIN we can't read) is never a green light
-		if v.%Get("warning") '= "" set v.datesOk = v.ship, v.ship = 0, v.verdict = "CHECK"
+		// (a lot its dates already stop stays DON'T SHIP: the label adds a warning, not a softer verdict)
+		if (v.%Get("warning") '= "") && v.ship { set v.datesOk = 1, v.ship = 0, v.verdict = "CHECK" }
+		elseif v.%Get("warning") '= "" { set v.datesOk = 0 }
 	}
 	quit v
 }

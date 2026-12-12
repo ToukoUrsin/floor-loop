@@ -171,7 +171,7 @@ ClassMethod PatchDone(key As %String, fpBefore As %String, sco As %DynamicObject
 						continue:$zconvert(l.key, "U")'=$zconvert(key, "U")
 						if done { do l.%Set("done", 1, "boolean")  set l.doneAt = sco.closed, l.sco = sco  do l.%Set("accepted", (sco.note [ "accepted the risk"), "boolean") }
 						else {
-							do l.%Set("done", 0, "boolean")  do l.%Set("accepted", 0, "boolean")  do l.%Set("doneAt", "", "null")  set n = $select($isobject(l.issues):l.issues.%Size(), 1:0), l.sco = {"open":(n), "total":(n)}
+							do l.%Set("done", 0, "boolean")  do l.%Set("accepted", 0, "boolean")  do l.%Set("doneAt", "", "null")  set l.acted = []  set n = $select($isobject(l.issues):l.issues.%Size(), 1:0), l.sco = {"open":(n), "total":(n)}
 							// SCO analyses the reopened Issues again: the page says so until the rebuilt list has the new options
 							if $isobject(l.analysis) { set l.analysis.status = "created"  do l.analysis.%Set("chosen", "", "null") }
 						}
@@ -184,6 +184,33 @@ ClassMethod PatchDone(key As %String, fpBefore As %String, sco As %DynamicObject
 			lock -^FloorLoop("linesCache", host)
 		}
 		job:'same ##class(FloorLoop.REST).WarmLines(host)
+	}
+}
+
+/// What a pick did in SCO's data (a purchase order, lots on hold), shown on its line in every cached list at once.
+ClassMethod PatchActed(uid As %String, act As %String)
+{
+	set host = ""
+	for {
+		set host = $order(^FloorLoop("linesCache", host))  quit:host=""
+		lock +^FloorLoop("linesCache", host):3
+		continue:'$test
+		try {
+			set c = $get(^FloorLoop("linesCache", host)), ok = 0
+			if $listget(c, 2) '= "" {
+				set all = {}.%FromJSON($listget(c, 2)), it = all.lines.%GetIterator()
+				while it.%GetNext(.i, .l) {
+					continue:'$isobject(l.issues)
+					set j = l.issues.%GetIterator()
+					while j.%GetNext(.k, .u) { if u = uid { set ok = 1  quit } }
+					continue:'ok
+					set l.acted = [({}.%FromJSON(act))]
+					quit
+				}
+				set:ok ^FloorLoop("linesCache", host) = $listbuild($listget(c, 1), all.%ToJSON())
+			}
+		} catch { }
+		lock -^FloorLoop("linesCache", host)
 	}
 }
 
@@ -354,6 +381,8 @@ ClassMethod Undo1(key As %String) As %Status
 		hang 0.1
 	}
 	set res = {}.%FromJSON(##class(FloorLoop.Setup).UndoPy(line.kind, line.objects.%ToJSON()))
+	// an order or a hold its pick made in SCO's data goes too
+	do ##class(FloorLoop.Interop.LineAnalysis).Unact(line.issues.%ToJSON())
 	// the same SCO Issues open again: what the Done wrote on them stays in the resolution note, after the reopening
 	set at = $zdatetime($ztimestamp, 3, 1, 3), it = line.issues.%GetIterator(), res.issues = []
 	while it.%GetNext(.k, .uid) {
@@ -509,8 +538,13 @@ ClassMethod CompleteOption(uid As %String, option As %String, comment As %String
 	for k=1:1:100 {
 		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, status FROM SC_Data.Issue WHERE uid = ?", uid)
 		quit:'rs.%Next()
-		// only the two fields SCO leaves empty (its note and resolution type stay as its process wrote them)
-		if rs.status = "closed" { do:at'="" ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET closeTime = ?, resolutionUser = ? WHERE ID = ?", at, user, rs.ID)  quit }
+		// only the two fields SCO leaves empty (its note and resolution type stay as its process wrote them); after an Undo or a
+		// reopen SCO keeps the earlier note, so the floor's note goes in front of it
+		if rs.status = "closed" {
+			do:at'="" ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET closeTime = ?, resolutionUser = ? WHERE ID = ?", at, user, rs.ID)
+			do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET resolutionNote = SUBSTRING(? || COALESCE(' ' || resolutionNote, ''), 1, 512) WHERE ID = ? AND (resolutionNote IS NULL OR NOT (resolutionNote %STARTSWITH 'Floor Loop'))", comment, rs.ID)
+			quit
+		}
 		quit:rs.status="open"
 		hang 0.1
 	}
@@ -731,30 +765,47 @@ ClassMethod PrintPDF(kind As %String, a As %String, b As %String = "") As %Statu
 	quit $$$OK
 }
 
-/// $listbuild(fingerprint, file, error JSON, file name)
-ClassMethod PrintFile(kind As %String, a As %String, b As %String = "") As %List
+/// $listbuild(fingerprint, file, error JSON, file name). A print laid out before the data last changed is laid out again in
+/// the background; the new one is served if it is ready within wait seconds, else the last one (on the one-CPU demo
+/// machine a layout takes half a minute, and the page should not hang on it).
+ClassMethod PrintFile(kind As %String, a As %String, b As %String = "", wait As %Integer = 8) As %List
 {
 	set key = kind_"|"_a_"|"_b, h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(key))
 	set c = $get(^FloorLoop("printCache", h))
-	if ($listget(c, 1) '= ..Fingerprint(0)) || '##class(%File).Exists($listget(c, 2)) {
-		// one process lays out a given print at a time; the others wait for it and get its file
-		lock +^FloorLoop("dashPdfBuild", h):50
-		set ok = $test
-		try {
-			set c = $get(^FloorLoop("printCache", h))
-			if ($listget(c, 1) '= ..Fingerprint(0)) || '##class(%File).Exists($listget(c, 2)) {
-				for i=1:1:25 { quit:'..Building()  hang 1 }
-				set fp = ..Fingerprint(0), stale = ..Building()
-				set data = $select(kind="dash":##class(FloorLoop.BI.Print).Data(a), 1:##class(FloorLoop.BI.Print).Report(a, b))
-				if data.error '= "" { set c = $listbuild("", "", data.%ToJSON()) }
-				else {
-					set c = $listbuild(fp, ..DashboardFilePy(data.%ToJSON(), key), "", $translate($piece(data.name,".",1),"/ ","--"))
-					set:'stale ^FloorLoop("printCache", h) = c
+	if ($listget(c, 1) = ..Fingerprint(0)) && (##class(%File).Exists($listget(c, 2))) { quit c }
+	if (wait >= 0) && ($listget(c, 2) '= "") && (##class(%File).Exists($listget(c, 2))) {
+		job ##class(FloorLoop.REST).PrintBuild(kind, a, b)
+		for i=1:1:wait*5 { hang 0.2  quit:$get(^FloorLoop("printCache", h))'=c }
+		set c2 = $get(^FloorLoop("printCache", h))
+		quit $select(($listget(c2, 2) '= "") && (##class(%File).Exists($listget(c2, 2))):c2, 1:c)
+	}
+	quit ..PrintBuild(kind, a, b)
+}
+
+/// Lays out one print (one process per print at a time; the others wait for it and get its file).
+ClassMethod PrintBuild(kind As %String, a As %String, b As %String = "") As %List
+{
+	set key = kind_"|"_a_"|"_b, h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(key))
+	lock +^FloorLoop("dashPdfBuild", h):50
+	set ok = $test
+	try {
+		set c = $get(^FloorLoop("printCache", h)), old = $listget(c, 2)
+		if ($listget(c, 1) '= ..Fingerprint(0)) || '##class(%File).Exists($listget(c, 2)) {
+			for i=1:1:25 { quit:'..Building()  hang 1 }
+			set fp = ..Fingerprint(0), stale = ..Building()
+			set data = $select(kind="dash":##class(FloorLoop.BI.Print).Data(a), 1:##class(FloorLoop.BI.Print).Report(a, b))
+			if data.error '= "" { set c = $listbuild("", "", data.%ToJSON()) }
+			else {
+				// one file per layout: a request still sending the last one is not cut off
+				set c = $listbuild(fp, ..DashboardFilePy(data.%ToJSON(), key_"|"_fp), "", $translate($piece(data.name,".",1),"/ ","--"))
+				if 'stale {
+					set ^FloorLoop("printCache", h) = c
+					if (old '= "") && (old '= $listget(c, 2)) { hang 2  do ##class(%File).Delete(old) }
 				}
 			}
-		} catch e { lock:ok -^FloorLoop("dashPdfBuild", h)  throw e }
-		lock:ok -^FloorLoop("dashPdfBuild", h)
-	}
+		}
+	} catch e { lock:ok -^FloorLoop("dashPdfBuild", h)  throw e }
+	lock:ok -^FloorLoop("dashPdfBuild", h)
 	quit c
 }
 
