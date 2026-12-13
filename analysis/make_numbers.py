@@ -18,6 +18,7 @@ dash.pop("building", None)
 lines = get("/lines")["lines"]
 bt = json.load(open(os.path.join(ROOT, "analysis", "promise_backtest.json")))
 pt, ci = bt["point"], bt["ci95"]
+dbt = json.load(open(os.path.join(ROOT, "analysis", "delay_backtest.json")))
 
 def k1(name):
     return dash[name]["values"][0]["value"]
@@ -60,6 +61,10 @@ numbers = {
     "atStake": {k: round(sum(l["atStake"] or 0 for l in lines if l["kind"] == k)) for k in ("order", "supplier", "store", "lot", "damp", "truck")},
     "kpis": {k: v["values"] for k, v in dash.items() if isinstance(v, dict) and "values" in v},
     "issuesOpen": st["openIssues"],
+    "delayBacktest": {"shipments": dbt["n"]["0"], "predictedOnTime": pct(dbt["predicted"]["own"]["0"]), "observedOnTime": pct(dbt["observed"]["0"]),
+                      "brierOwn": dbt["brier"]["own"]["0"], "brierPooled": dbt["brier"]["pooled"]["0"], "brierOnTime": dbt["brier"]["onTime"]["0"],
+                      "within3Predicted": pct(dbt["predicted"]["own"]["3"]), "within3Observed": pct(dbt["observed"]["3"]),
+                      "harvestHollow": dbt["bySupplier"].get("Harvest Hollow Nut Co.", {}).get("0")},
     "listLines": len(lines),
 }
 # the first screen's line: the first part the plan runs short of (FloorLoop.cover), with the numbers the film says
