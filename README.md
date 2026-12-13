@@ -9,7 +9,7 @@
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
-**Videos:** a walkthrough of the live app and SCO's own screens (the main video; its YouTube link goes here at submission) and [a film](https://youtu.be/MTdTSOVmCxs) (1:31).
+**Videos:** a walkthrough of the live app and SCO's own screens (2:35, the main video) and a film (1:31); both go on YouTube at submission and their links replace this line.
 
 **One minute on the live demo:** the page opens on line 1, the Santas: the arithmetic, and the plan day by day with the baskets it can't build in red from 23 Dec. Keep **A** and tap **Done**: under it Floor Loop lists what SCO did (the workflow's pick, the Issue closed with your note, the purchase order in SCO's data API, the Visual Trace; sign in as `judge` / `floorloop`), and the plan turns green. **Undo** puts it all back. If another visitor already did it, the line shows what SCO did, and Undo lets you do it again.
 
@@ -184,7 +184,7 @@ Base path `/api/floorloop`, JSON unless noted.
 | Docker | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) | + |
 | IPM package | [module.xml](module.xml); check with `do ##class(FloorLoop.Setup).Verify()` | + |
 | Online Demo | https://hk-holiday-rush-supply-ch.fly.dev | + |
-| Video on YouTube | A walkthrough (2:39) of the live app and SCO's own screens: line 1, the Dark Chocolate Santas the plan runs short of, the options SCO's issue analysis gives, the order and Done, what SCO did (the Issue closed, the purchase order in SCO's data API, Message Viewer and Visual Trace) and the plan replayed with the order; then the rest of the list, the store-call backtest, the lot check, the floor sheet and phone, the Workflow inbox and the BI dashboard PDF. And a film (1:31). Links at the top | + |
+| Video on YouTube | A walkthrough (2:35) of the live app and SCO's own screens: line 1, the Dark Chocolate Santas the plan runs short of, the options SCO's issue analysis gives, the order and Done, what SCO did (the Issue closed, the purchase order in SCO's data API, Message Viewer and Visual Trace) and the plan replayed with the order; then the rest of the list, the store-call backtest, the lot check, the floor sheet and phone, the Workflow inbox and the BI dashboard PDF. And a film (1:31). Links at the top | + |
 | Implement a Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/dashboard.pdf` prints the pivot and KPI widgets of any IRIS BI dashboard, and the report builder on the IRIS BI page puts widgets from any dashboards on your own list and pages and prints it ([above](#community-idea-pdf-reports-for-iris-bi)) | + |
 
 ## Project layout
