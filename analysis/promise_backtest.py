@@ -1,4 +1,5 @@
-# Promise-odds backtest: Floor Loop's Monte Carlo odds vs the cheapest date-only rules, on the contest dataset.
+# Store-call backtest on the contest dataset: Floor Loop's call list (fewest days left to the committed delivery date,
+# ties broken by its Monte Carlo odds) against days left alone, the odds alone and other one-query rules.
 # usage: python3 analysis/promise_backtest.py analysis/dataset analysis/promise_backtest.json
 #   DATASET_DIR = the CSVs of isc-chlangle/sc-developer-contest-setup at the commit in src/python/floorloop/config.py
 #   (analysis/get_dataset.sh downloads them). Takes about 8 minutes on one core.
@@ -74,12 +75,13 @@ def run(T0, horizon_end, seed=7, N=1000):
     rows.append(dict(oid=oid,kept=int(kept),mc=ok/N,unshipped=nship,overdue=overdue,slack=slack,nlines=len(lids)))
   return rows
 def auc(sc,y):
-  pos=[s for s,k in zip(sc,y) if k]; neg=[s for s,k in zip(sc,y) if not k]
+  import bisect
+  pos=sorted(s for s,k in zip(sc,y) if k); neg=[s for s,k in zip(sc,y) if not k]
   if not pos or not neg: return float('nan')
-  return sum((a>b)+0.5*(a==b) for a in pos for b in neg)/(len(pos)*len(neg))
+  return sum((len(pos)-bisect.bisect_right(pos,b))+0.5*(bisect.bisect_right(pos,b)-bisect.bisect_left(pos,b)) for b in neg)/(len(pos)*len(neg))
 def missprec(sc,y,k):  # share of the k lowest-score orders that actually missed (Sam calls k stores)
   idx=sorted(range(len(sc)),key=lambda i:(sc[i],random.random()))[:k]; return sum(1-y[i] for i in idx)/k
-asof=[dt(2026,11,27,23,59),dt(2026,12,1,23,59),dt(2026,12,4,23,59)]  # disjoint 7-day windows due Nov28-Dec4? no: windows are (T0, T0+7]; orders counted once per as-of
+asof=[dt(2026,11,27,23,59),dt(2026,12,1,23,59),dt(2026,12,4,23,59)]  # each window is (T0, T0+7]; an order can appear at more than one as-of
 res={}; allrows=[]
 for T0 in asof:
   he=min(T0+td(days=7),LAST); rows=run(T0,he); 
@@ -88,10 +90,12 @@ for T0 in asof:
 json.dump(allrows,open(OUT.replace('.json','_rows.json'),'w'))
 y=[r['kept'] for r in allrows]
 # scores: higher = more likely kept
-S={'mc':[r['mc'] for r in allrows],
-   'rule_unshipped':[-r['unshipped'] for r in allrows],          # cheapest SQL rule: count lines not shipped yet
+S={'floorloop':[(10 if r['mc']>=0.9 else 0)+r['slack']+0.999*r['mc'] for r in allrows],  # the call list: orders the odds call safe (90%+) last, then days left, ties by the odds
+   'days_left':[r['slack'] for r in allrows],                          # the strongest one-query rule: days left to the committed date
+   'odds':[r['mc'] for r in allrows],                                  # the Monte Carlo odds alone
+   'rule_unshipped':[-r['unshipped'] for r in allrows],                # lines not shipped yet
    'rule_overdue':[-(r['overdue']*10+r['unshipped']) for r in allrows], # lines past committed ship date and still not shipped
-   'rule_slack':[r['slack']-3*r['unshipped'] for r in allrows]}
+   'rule_slack_unshipped':[r['slack']-3*r['unshipped'] for r in allrows]}
 K=lambda n: max(10,int(0.2*n))
 def stats(idx):
   yy=[y[i] for i in idx]; out={}
@@ -106,9 +110,12 @@ for b in range(B):
   for a in S:
     for m in ('auc','miss_prec_top20pct'): boots[(a,m)].append(st[a][m])
   for a in S:
-    if a=='mc': continue
-    for m in ('auc','miss_prec_top20pct'): boots[('diff_mc_minus_'+a,m)].append(st['mc'][m]-st[a][m])
+    if a=='floorloop': continue
+    for m in ('auc','miss_prec_top20pct'): boots[('diff_floorloop_minus_'+a,m)].append(st['floorloop'][m]-st[a][m])
 ci=lambda v: [sorted(v)[int(0.025*len(v))], sorted(v)[int(0.975*len(v))-1]]
-out={'n':n,'kept':sum(y),'base_miss_rate':1-sum(y)/n,'asof':[str(a) for a in asof],'per_asof':{a.strftime('%m-%d'):sum(1 for r in allrows if r['asof']==a.strftime('%m-%d')) for a in asof},
+per={}
+for a in asof:
+  ix=[i for i,r in enumerate(allrows) if r['asof']==a.strftime('%m-%d')]; per[a.strftime('%m-%d')]=stats(ix)
+out={'per_asof_point':per,'n':n,'kept':sum(y),'base_miss_rate':1-sum(y)/n,'asof':[str(a) for a in asof],'per_asof':{a.strftime('%m-%d'):sum(1 for r in allrows if r['asof']==a.strftime('%m-%d')) for a in asof},
  'point':full,'ci95':{f'{k[0]}|{k[1]}':ci(v) for k,v in boots.items()}}
 print(json.dumps(out,indent=1)); json.dump(out,open(OUT,'w'),indent=1)

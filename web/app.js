@@ -175,7 +175,7 @@ async function doUndo(key, b) {
   try {
     const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/undo`, {method: "POST"});
     const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
-    undone.set(key, Date.now()); lines = applyUndone(lines); renderLines();
+    undone.set(key, Date.now()); drafts.delete(key); drafts.delete("m-" + key); lines = applyUndone(lines); renderLines();
     toast(j.message); await loadLive();
     settleTiles();
   } catch (err) { b.disabled = false; b.textContent = "Undo"; toast("Couldn't undo it: " + err.message + ". Try again."); loadLive().catch(() => {}); }
@@ -235,9 +235,9 @@ function planCard(l) {
   const stopM = !after && stopI >= 0 && stopI < n ? `<line x1="${L + stopI * bw}" x2="${L + stopI * bw}" y1="${T - 6}" y2="${H - B}" class="stopm"/><text x="${L + stopI * bw - 4}" y="${H - 5}" class="ax stopl" text-anchor="end">stops ${esc(dm(day(stopI)))}</text>` : "";
   const lostN = lost.reduce((a, b) => a + b, 0);
   const sum = [["need until 31 Jan", f.need], ["can ship now", f.usable], ["on trucks", f.trucks], ["on open orders", f.onPO]];
-  return `<div class="plan${after ? " after" : ""}">
+  return `<div class="plan${after ? " after" : ""}${after && !lost.some(v => v > 0) ? " full" : ""}">
     <div class="psum">${sum.map(([k, v]) => `<span><b>${fmtN(v || 0)}</b>${esc(k)}</span>`).join("")}<span class="pshort"><b>${fmtN(after ? lostN : (f.lost || 0))}</b>short</span></div>
-    <p class="pnote">${after ? `With ${esc(po.number)} in SCO, the plan can build every basket to 31 Jan.` : `${fmtN(f.onHand || 0)} on the shelf, but ${fmtN(f.expired || 0)} expired and ${fmtN(f.inWindow || 0)} expire inside the 21-day window. Red: baskets the plan can't build, day by day.`}</p>
+    <p class="pnote">${after ? (lostN > 0 ? `With ${esc(po.number)} in SCO, the plan is still ${fmtN(lostN)} short from ${esc(fmtD(day(lost.findIndex(v => v > 0)).toISOString()))}: order the rest before then.` : `With ${esc(po.number)} in SCO, the plan can build every basket to 31 Jan.`) : `${fmtN(f.onHand || 0)} on the shelf, but ${fmtN(f.expired || 0)} expired and ${fmtN(f.inWindow || 0)} expire inside the 21-day window. Red: baskets the plan can't build, day by day.`}</p>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(f.name)}: units short per day, ${after ? "after the order: none" : "from " + fmtD(f.stop)}">${bars}${stopM}${lab}</svg></div>`;
 }
 function renderMoment() {
@@ -434,21 +434,22 @@ function edgeTrucks(trucks) {
 }
 function edgeCalls(n) {
   const p = n.promise, row = (lab, v, ci, us) => `<span class="lab">${lab}</span><span class="bar${us ? " us" : ""}" title="${v}% (95% interval ${ci[0]}\u2013${ci[1]}%)"><i style="width:${v}%"></i><s style="left:${ci[0]}%;width:${ci[1] - ci[0]}%"></s></span><span class="val">${v}%</span>`;
-  $("#edge-calls").innerHTML = `<h3>Store calls: <b>${p.with.hit}%</b> of the orders it picks really missed their date, against ${p.without.hit}% for a days-of-slack rule</h3>
+  $("#edge-calls").innerHTML = `<h3>Store calls: <b>${p.with.hit}%</b> of the orders on the call list really missed their date</h3>
     <p class="lead">Each method picks the ${p.callShare}% of open orders it would call the store about. How many of them really missed their date?</p>
-    <div class="hb">${row("Floor Loop odds", p.with.hit, p.with.ci, true)}${row("Days-of-slack rule", p.without.hit, p.without.ci, false)}</div>
-    <p class="note">Backtest on ${fmtN(p.cases)} open orders from the contest data, replayed at 27 Nov, 1 Dec and 4 Dec with only what was known then; ${p.missedShare}% of them missed. Whiskers: 95% intervals. The odds are simulated from each supplier's past slips and transit times in SCO.</p>`;
+    <div class="hb">${row("Floor Loop call list", p.with.hit, p.with.ci, true)}${row("Days left alone", p.without.hit, p.without.ci, false)}${row("Odds alone", p.oddsAlone.hit, p.oddsAlone.ci, false)}</div>
+    <p class="note">Backtest on ${fmtN(p.cases)} open orders from the contest data, replayed at 27 Nov, 1 Dec and 4 Dec with only what was known then; ${p.missedShare}% of them missed. The call list takes the fewest days left to the committed date, leaves out orders Floor Loop's odds (simulated from past slips and transit times in SCO) call safe, and lets the odds break ties. Whiskers: 95% intervals.</p>`;
 }
 
 async function proof() {
   try {
     const n = await get("numbers.json", 3000), p = n.promise, s = n.sweat;
     edgeCalls(n);
-    $("#proof").innerHTML = `<table><thead><tr><th>Store calls: the ${p.callShare}% of orders with the lowest odds</th><th style="text-align:right">really missed</th></tr></thead><tbody>
-      <tr class="us"><td>Floor Loop odds (simulated from past slips and transit times in SCO)</td><td class="n">${p.with.hit}%</td></tr>
-      <tr><td>Best date-only rule (days of slack)</td><td class="n">${p.without.hit}%</td></tr>
+    $("#proof").innerHTML = `<table><thead><tr><th>Store calls: the ${p.callShare}% of orders each method would call about</th><th style="text-align:right">really missed</th></tr></thead><tbody>
+      <tr class="us"><td>Floor Loop: fewest days left, orders its odds call safe (90%+) left out, ties by the odds</td><td class="n">${p.with.hit}%</td></tr>
+      <tr><td>Fewest days left to the committed date</td><td class="n">${p.without.hit}%</td></tr>
+      <tr><td>Lowest odds alone (simulated from past slips and transit times in SCO)</td><td class="n">${p.oddsAlone.hit}%</td></tr>
       <tr><td>Already overdue</td><td class="n">${p.overdue.hit}%</td></tr></tbody></table>
-      <p class="note">Backtest on ${p.cases.toLocaleString("en-US")} order snapshots from the contest data (as of 27 Nov, 1 Dec and 4 Dec), ${p.missedShare}% of which missed. 95% intervals: ours ${p.with.ci[0]}\u2013${p.with.ci[1]}%, rule ${p.without.ci[0]}\u2013${p.without.ci[1]}%. Trucks: ${s.hold} of ${s.inTransit} in transit get a wrap warning from the dew-point check, where a humidity > 80% rule flags ${s.rhRule}: the same ${s.hold} plus ${s.rhRule - s.hold} whose cartons stay dry.</p>`;
+      <p class="note">Backtest on ${p.cases.toLocaleString("en-US")} order snapshots from the contest data (as of 27 Nov, 1 Dec and 4 Dec), ${p.missedShare}% of which missed. 95% intervals: ours ${p.with.ci[0]}\u2013${p.with.ci[1]}%, days left ${p.without.ci[0]}\u2013${p.without.ci[1]}%; AUC ${p.with.auc} vs ${p.without.auc}. Trucks: ${s.hold} of ${s.inTransit} in transit get a wrap warning from the dew-point check, where a humidity > 80% rule flags ${s.rhRule}: the same ${s.hold} plus ${s.rhRule - s.hold} whose cartons stay dry.</p>`;
   } catch { $("#proof").innerHTML = '<p class="note">Backtest numbers are in the README.</p>'; }
 }
 

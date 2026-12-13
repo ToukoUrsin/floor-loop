@@ -10,6 +10,10 @@ Property committed As %TimeStamp;
 /// Monte Carlo probability of arriving by the committed delivery date
 Property odds As %Double;
 Property lines As %Integer;
+/// days from the as-of day to the committed delivery date
+Property slack As %Integer;
+/// on today's call list: among the 20% of orders due in the next 7 days with the fewest days left, leaving out orders whose odds are 90% or more (ties: lowest odds)
+Property callNow As %Boolean;
 Property driver As %String(MAXLEN = 300);
 Property action As %String(MAXLEN = 40);
 Property actionAt As %TimeStamp;

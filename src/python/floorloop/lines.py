@@ -221,7 +221,7 @@ def _supplier_do(s, names):
     short = [p for p in (s["shortParts"] or "").split(",") if p]
     if short:
         return "Get a firm date: the DC is short of %s for store orders. Backup: %s." % (" and ".join(names.get(p, p) for p in short), (s["backupName"] or "none").rstrip("."))
-    return "Get firm dates for %s. Backup if they can't: %s." % (_n(s["lateTrucks"], "late truck"), (s["backupName"] or "none").rstrip("."))
+    return "Get firm dates for %s." % _n(s["lateTrucks"], "late truck")
 
 def _driver(s):
     """'X not shipped yet (committed ship 12-11)' -> 'X has not shipped (was due to ship 11 Dec)'; 'on a truck since 12-09' -> '... since 9 Dec'"""

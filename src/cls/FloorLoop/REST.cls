@@ -946,7 +946,7 @@ out = {
   "dampSpell": (db.q("SELECT spellFrom, spellTo, hours, maxRH, maxDewC, indoorRH FROM FloorLoop_Data.Damp WHERE damp = 1") or [None])[0],
   "lotsInStock": one("SELECT COUNT(*) AS n FROM SC_Data.ProductInventory WHERE quantity > 0"),
   "ordersDue7d": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Promise"),
-  "ordersAtRisk": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Promise WHERE odds < 0.3"),
+  "ordersAtRisk": one("SELECT COUNT(*) AS n FROM FloorLoop_Data.Promise WHERE callNow = 1"),
   "lotCodes": [r["c"] for r in db.q("SELECT lotNumber AS c FROM SC_Data.ProductInventory WHERE quantity > 0 ORDER BY lotNumber")],
   "openIssues": {k: one("SELECT COUNT(*) AS n FROM SC_Data.Issue WHERE status IN ('open', 'workflow') AND triggerObjectId = ?", k) for k in kpis},
 }

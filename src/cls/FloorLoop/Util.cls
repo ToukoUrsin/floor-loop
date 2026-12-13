@@ -108,13 +108,13 @@ ClassMethod LotPull(uid As %String, expiry As %String, qty As %Double) As %Strin
 	quit "Pull"
 }
 
-/// Promise state of a store order: At risk (odds < 30%), Likely, Called (floor confirmed), Not due (outside the next 7 days).
+/// Promise state of a store order: At risk (on the call list: fewest days left, ties by lowest odds), Likely, Called (floor confirmed), Not due (outside the next 7 days).
 ClassMethod PromiseState(uid As %String) As %String
 {
-	&sql(SELECT odds, action INTO :o, :a FROM FloorLoop_Data.Promise WHERE salesOrder = :uid)
+	&sql(SELECT callNow, action INTO :c, :a FROM FloorLoop_Data.Promise WHERE salesOrder = :uid)
 	if SQLCODE quit "Not due"
 	if a'="" quit "Called"
-	quit $select(o<$get(^FloorLoop("riskOdds"),0.3):"At risk", 1:"Likely")
+	quit $select(c:"At risk", 1:"Likely")
 }
 
 /// Supplier call state: Call (late trucks worth a call), Called (floor confirmed), Watch (late trucks, not urgent), No.

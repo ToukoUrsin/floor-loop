@@ -77,6 +77,7 @@ def _load(today):
     sent = collections.Counter()
     for r in db.q("SELECT salesOrderLineId, quantityShipped FROM SC_Data.SalesShipmentLine"):
         sent[r["salesOrderLineId"]] += float(r["quantityShipped"] or 0)
+    booked = collections.Counter()      # (basket, committed ship day) -> baskets still to ship on booked store orders
     for r in db.q("SELECT l.uid, l.productId, l.quantity, o.committedShipDate, o.orderStatus FROM SC_Data.SalesOrderLine l JOIN SC_Data.SalesOrder o ON o.uid = l.salesOrderId"):
         if str(r["orderStatus"] or "") not in ("Open", "PartialShip"):
             continue
@@ -84,18 +85,23 @@ def _load(today):
         d = _ts(r["committedShipDate"])
         if rem <= 0 or not d or d.date() > END:
             continue
+        booked[(r["productId"], d.date())] += rem
         for part, q in bom[r["productId"]].items():
             order_need[part][idx(d.date())] += q * rem
+    # the demand plan counts baskets the stores will order; the ones already booked in a plan period are in it, so a
+    # period's plan is netted of its booked orders (the larger of the two counts, never both)
     for r in db.q("SELECT productId, startDate, timeFrameDays, quantity FROM SC_Data.DemandPlan"):
         s, k = _ts(r["startDate"]), int(r["timeFrameDays"] or 1)
         if not s:
             continue
+        b = sum(booked[(r["productId"], s.date() + dt.timedelta(days=j))] for j in range(k))
+        qty = max(0.0, float(r["quantity"] or 0) - b)
         for j in range(k):
             d = s.date() + dt.timedelta(days=j)
             if today <= d <= END:
                 for part, q in bom[r["productId"]].items():
-                    plan_need[part][idx(d)] += q * float(r["quantity"] or 0) / k
-                    plan_by_basket[part][r["productId"]][idx(d)] += float(r["quantity"] or 0) / k
+                    plan_need[part][idx(d)] += q * qty / k
+                    plan_by_basket[part][r["productId"]][idx(d)] += qty / k
     # supply
     life = {}
     lots = collections.defaultdict(list)
@@ -179,6 +185,9 @@ def assess(M=None):
     today = asof()
     M = M or _load(today)
     lt = lead_times()
+    # a supplier on today's call list (late trucks the floor is chasing) is not where new orders go
+    chasing = {r["supplierId"] for r in db.q("SELECT supplierId FROM FloorLoop_Data.SupplierCall WHERE callNow = 1")}
+    pool = {k: v for k, v in lt.items() if k not in chasing} or lt
     sup_names = {r["uid"]: r["name"] for r in db.q("SELECT uid, name FROM SC_Data.Supplier")}
     price = money.unit_price()
     out = []
@@ -194,7 +203,7 @@ def assess(M=None):
         stop = days[stop_i]
         early = 0
         # fastest supplier by 90th-percentile order-to-door days; ties to the less often late
-        best = sorted(lt.items(), key=lambda kv: (kv[1][0], kv[1][2]))[0]
+        best = sorted(pool.items(), key=lambda kv: (kv[1][0], kv[1][2]))[0]
         sid, (lead, n, late) = best
         order_by = stop - dt.timedelta(days=lead)
         lands = max(today, order_by) + dt.timedelta(days=lead)
@@ -264,7 +273,7 @@ def detail(o):
     b = "; ".join("%s %s" % (_n(q), k) for k, q in o["baskets"].items())
     return ("Stores and the plan need %s %s until 31 Jan. The DC holds %s, but only %s can ship: %s expired, %s expire inside the 21-day window. "
             "%s are on trucks and %s on open orders. Packed first-expiry-first, the plan runs out on %s and is %s short by 31 Jan: %s not built (USD %s at store prices). "
-            "%s's orders reached the dock within %d days 9 times in 10 (%d deliveries), so an order must go in by %s to land %s.") % (
+            "%s, the fastest supplier not on today's call list, delivered within %d days of the order 9 times in 10 (%d deliveries; every supplier in CrunchCo's data ships every part), so an order must go in by %s to land %s.") % (
         _n(o["need"]), o["name"], _n(o["onHand"]), _n(o["usable"]), _n(o["expired"]), _n(o["inWindow"]), _n(o["trucks"]), _n(o["onPO"]),
         _day(o["stop"]), _n(o["lost"]), b, _n(o["basketValue"]), o["supplierName"], o["lead"], o["leadN"], _day(o["orderBy"]), _day(o["stop"]))
 

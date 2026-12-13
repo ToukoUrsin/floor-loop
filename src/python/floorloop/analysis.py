@@ -158,8 +158,9 @@ def _order(l, do):
                     money.usd(f.get("cost")), sup, f.get("lead"), n(f.get("leadN", 0))))]
     xq = sum(q for d, q in dl if d <= "2026-12-27")
     if xq and xq < int(f.get("qty") or 0):
+        nxt = next((d for d, q in dl if d > "2026-12-27"), None)
         out.append(_opt("B", "Order Christmas only (%s)" % n(xq), "%s %s for the deliveries up to 27 Dec; decide on January later." % (n(xq), name),
-                        0, round(unit * xq, 2), _hours(lands), "Covers the baskets until 27 Dec; January stays short until another order."))
+                        0, round(unit * xq, 2), _hours(lands), "Covers the December deliveries; the plan is short again from %s until another order." % _d(nxt) if nxt else "Covers the December deliveries."))
     out.append(_opt("BC"[len(out) - 1], "Wait", "Order nothing now.", 0, round(float(f.get("basketValue") or 0), 2), None,
                     "%s not built (%s at store prices): %s." % (n(sum((f.get("baskets") or {}).values())) + " baskets", money.usd(f.get("basketValue")),
                                                                "; ".join("%s %s" % (n(q), k) for k, q in (f.get("baskets") or {}).items()))))

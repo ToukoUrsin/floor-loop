@@ -272,7 +272,7 @@ ol.lines li{padding-top:12px;padding-bottom:12px}
 .psum span{display:flex;flex-direction:column;font-size:12.5px;color:var(--muted);line-height:1.25}
 .psum b{font-size:20px;color:var(--ink);font-variant-numeric:tabular-nums;font-weight:600}
 .psum .pshort b{color:var(--hold)}
-.plan.after .psum .pshort b{color:var(--ok)}
+.plan.after.full .psum .pshort b{color:var(--ok)}
 .pnote{font-size:14px;color:var(--ink-2);margin:0 0 6px;text-wrap:pretty}
 .plan svg{width:100%;height:auto;display:block}
 .plan .lost{fill:var(--hold)}

@@ -1,10 +1,13 @@
 """Odds that each open store order arrives by its committed delivery date.
 Monte Carlo over SCO's own history, learned only from what was visible at the as-of time:
 ship slip (actual minus committed ship date), transit days, and the chance and delay of a short-shipped line.
-Backtested on 2,035 real order-cases (see analysis/baseline.py): the 20% lowest-odds orders really missed
-87.7% of the time [84.8, 91.6], vs 71.5% [66.6, 75.7] for the best one-query rule."""
+The call list is the 20% of orders due in the next 7 days with the fewest days left to the committed delivery date,
+leaving out orders these odds call safe (90% or more) and breaking ties by the odds (lowest first). Backtest (analysis/promise_backtest.py, 2,035 real order-cases): that list
+really missed more often than days left alone or the odds alone; the numbers are in analysis/promise_backtest.json."""
 import random, collections, datetime as dt
 from . import config, db
+
+SAFE = 0.9      # simulated odds at or above this: not worth a call
 
 def _d(v):
     return dt.datetime.strptime(str(v)[:19], "%Y-%m-%d %H:%M:%S") if v and len(str(v)) > 10 else (dt.datetime.strptime(str(v)[:10], "%Y-%m-%d") if v else None)
@@ -85,6 +88,12 @@ def refresh():
     names = {r["uid"]: r["name"] for r in db.q("SELECT uid, name FROM SC_Data.Customer")}
     prods = {r["uid"]: r["name"] for r in db.q("SELECT uid, name FROM SC_Data.Product")}
     db.run("DELETE FROM FloorLoop_Data.Promise")
+    T0 = config.AS_OF.date()
+    for r in res:
+        r["slack"] = (_d(r["committed"]).date() - T0).days
+    k = max(10, int(0.2 * len(res))) if res else 0
+    # orders the odds call safe (90% or more) never go on the list; the rest: fewest days left first, ties by lowest odds
+    call = {r["order"] for r in sorted(res, key=lambda r: (r["odds"] >= SAFE, r["slack"], r["odds"], r["order"]))[:k] if r["odds"] < SAFE}
     for r in res:
         d = r["driver"]
         if d["state"] == "todo":
@@ -93,7 +102,8 @@ def refresh():
             why = "%s on a truck since %s" % (prods.get(d["product"], d["product"]), (d["since"] or "")[5:])
         else:
             why = "all lines delivered"
-        k = keep.get(r["order"]) or {}
-        db.run("INSERT INTO FloorLoop_Data.Promise (salesOrder, customerId, customerName, committed, odds, lines, driver, action, actionAt, actionBy, computedAt) VALUES (?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)",
-               r["order"], r["customer"], names.get(r["customer"], r["customer"]), r["committed"], round(r["odds"], 3), r["lines"], why[:250], k.get("action"), k.get("actionAt"), k.get("actionBy"))
-    return {"orders": len(res), "under30": sum(1 for r in res if r["odds"] < 0.3)}
+        kp = keep.get(r["order"]) or {}
+        db.run("INSERT INTO FloorLoop_Data.Promise (salesOrder, customerId, customerName, committed, odds, lines, driver, slack, callNow, action, actionAt, actionBy, computedAt) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,CURRENT_TIMESTAMP)",
+               r["order"], r["customer"], names.get(r["customer"], r["customer"]), r["committed"], round(r["odds"], 3), r["lines"], why[:250],
+               r["slack"], 1 if r["order"] in call else 0, kp.get("action"), kp.get("actionAt"), kp.get("actionBy"))
+    return {"orders": len(res), "toCall": len(call)}

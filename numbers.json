@@ -19,44 +19,82 @@
   },
   "promise": {
     "due7d": 149,
-    "atRisk": 24,
-    "stores": 9,
+    "atRisk": 29,
+    "stores": 10,
     "cases": 2035,
     "missedShare": 58.7,
     "callShare": 20,
     "with": {
-      "hit": 87.7,
+      "hit": 97.1,
       "ci": [
-        84.8,
-        91.6
+        95.1,
+        98.8
       ],
-      "auc": 0.764,
+      "auc": 0.815,
       "aucCi": [
-        0.744,
-        0.785
-      ]
+        0.798,
+        0.834
+      ],
+      "rule": "fewest days left to the committed delivery date, orders with simulated odds of 90% or more left out, ties by the odds"
     },
     "without": {
-      "hit": 71.5,
+      "hit": 95.1,
       "ci": [
-        66.6,
-        75.7
+        92.4,
+        97.8
       ],
-      "auc": 0.686,
-      "rule": "days of slack to the committed date"
+      "auc": 0.778,
+      "aucCi": [
+        0.758,
+        0.796
+      ],
+      "rule": "fewest days left to the committed delivery date (ties in random order)"
+    },
+    "oddsAlone": {
+      "hit": 87.7,
+      "ci": [
+        84.5,
+        91.2
+      ],
+      "auc": 0.764
     },
     "overdue": {
-      "hit": 68.1
+      "hit": 67.6
     },
     "unshipped": {
-      "hit": 60.0
+      "hit": 60.2
     },
     "gain": {
-      "points": 16.2,
+      "points": 2.0,
       "ci": [
-        13.0,
-        20.9
+        -0.5,
+        4.4
+      ],
+      "auc": 0.038,
+      "aucCi": [
+        0.02,
+        0.055
       ]
+    },
+    "perAsOf": {
+      "11-27": {
+        "floorloop": 95.6,
+        "daysLeft": 94.0,
+        "aucFloorloop": 0.84,
+        "aucDaysLeft": 0.79
+      },
+      "12-01": {
+        "floorloop": 94.1,
+        "daysLeft": 88.8,
+        "aucFloorloop": 0.812,
+        "aucDaysLeft": 0.758
+      },
+      "12-04": {
+        "floorloop": 100.0,
+        "daysLeft": 100.0,
+        "aucFloorloop": 0.779,
+        "aucDaysLeft": 0.769
+      }
     }
   },
   "suppliers": {
@@ -107,9 +145,9 @@
     ]
   },
   "atStake": {
-    "order": 415882,
+    "order": 385834,
     "supplier": 37224,
-    "store": 2954,
+    "store": 3229,
     "lot": 369162,
     "damp": 17333,
     "truck": 17333
@@ -334,7 +372,7 @@
     "FloorLoopPromisesAtRisk": [
       {
         "label": "kpi",
-        "value": 24
+        "value": 29
       }
     ],
     "FloorLoopLateOrders": [
@@ -389,125 +427,125 @@
     "FloorLoopDampAir": 1,
     "FloorLoopTrucksToHold": 7,
     "FloorLoopLotsToPull": 62,
-    "FloorLoopPromisesAtRisk": 24
+    "FloorLoopPromisesAtRisk": 29
   },
-  "listLines": 40,
+  "listLines": 41,
   "parts": [
     {
       "name": "Dark Chocolate Santas",
       "stop": "2026-12-23",
       "orderBy": "2026-12-15",
       "lands": "2026-12-23",
-      "need": 19024,
+      "need": 18310,
       "onHand": 970,
       "usable": 380,
       "expired": 350,
       "inWindow": 240,
       "trucks": 1898,
       "onPO": 5372,
-      "naiveShort": 10784,
-      "lost": 11374,
-      "qty": 11420,
-      "cost": 37115.0,
-      "basketValue": 182304.47,
+      "naiveShort": 10070,
+      "lost": 10660,
+      "qty": 10680,
+      "cost": 34710.0,
+      "basketValue": 170748.23,
       "baskets": {
-        "Office Party Sharing Tray": 1806,
-        "Chocolate Deluxe Basket": 1384
+        "Office Party Sharing Tray": 1697,
+        "Chocolate Deluxe Basket": 1291
       },
-      "supplierName": "Cocoa Ridge Chocolatiers",
+      "supplierName": "Harvest Hollow Nut Co.",
       "lead": 8,
-      "leadN": 276,
-      "xmasQty": 930,
+      "leadN": 259,
+      "xmasQty": 600,
       "life": 49,
       "key": "B-PART008",
       "title": "Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec",
       "deliveries": [
         [
           "2026-12-23",
-          930
+          600
         ],
         [
           "2026-12-28",
-          1660
+          1550
         ],
         [
           "2027-01-04",
-          1940
+          1820
         ],
         [
           "2027-01-11",
-          2220
+          2120
         ],
         [
           "2027-01-18",
-          1810
+          1740
         ],
         [
           "2027-01-25",
-          2860
+          2850
         ]
       ],
-      "lostAfterOrder": 11374
+      "lostAfterOrder": 10660
     },
     {
       "name": "Gingerbread Cookies (10 ct)",
-      "stop": "2027-01-02",
-      "orderBy": "2026-12-25",
-      "lands": "2027-01-02",
-      "need": 11823,
+      "stop": "2027-01-03",
+      "orderBy": "2026-12-26",
+      "lands": "2027-01-03",
+      "need": 11307,
       "onHand": 713,
       "usable": 233,
       "expired": 320,
       "inWindow": 160,
       "trucks": 2541,
       "onPO": 3809,
-      "naiveShort": 4760,
-      "lost": 5240,
-      "qty": 5260,
-      "cost": 23670.0,
-      "basketValue": 125972.97,
+      "naiveShort": 4244,
+      "lost": 4724,
+      "qty": 4760,
+      "cost": 21420.0,
+      "basketValue": 113032.21,
       "baskets": {
-        "Office Party Sharing Tray": 1312,
-        "Classic Holiday Cookie Basket": 972,
-        "Gingerbread House Kit Basket": 333
+        "Office Party Sharing Tray": 1190,
+        "Classic Holiday Cookie Basket": 862,
+        "Gingerbread House Kit Basket": 291
       },
-      "supplierName": "Cocoa Ridge Chocolatiers",
+      "supplierName": "Harvest Hollow Nut Co.",
       "lead": 8,
-      "leadN": 276,
+      "leadN": 259,
       "xmasQty": 0,
       "life": 47,
       "key": "B-PART004",
-      "title": "Order Gingerbread Cookies (10 ct) by Fri 25 Dec: Office Party Sharing Trays stop Sat 2 Jan",
+      "title": "Order Gingerbread Cookies (10 ct) by Sat 26 Dec: Office Party Sharing Trays stop Sun 3 Jan",
       "deliveries": [
         [
-          "2027-01-02",
-          360
+          "2027-01-03",
+          40
         ],
         [
           "2027-01-04",
-          1090
+          1020
         ],
         [
           "2027-01-11",
-          1350
+          1280
         ],
         [
           "2027-01-18",
-          1250
+          1220
         ],
         [
           "2027-01-25",
-          1210
+          1200
         ]
       ],
-      "lostAfterOrder": 5240
+      "lostAfterOrder": 4724
     },
     {
       "name": "Butter Sugar Cookies (12 ct)",
       "stop": "2027-01-11",
       "orderBy": "2027-01-03",
       "lands": "2027-01-11",
-      "need": 13496,
+      "need": 12867,
       "onHand": 28294,
       "usable": 9400,
       "expired": 0,
@@ -515,18 +553,18 @@
       "trucks": 5816,
       "onPO": 3914,
       "naiveShort": 0,
-      "lost": 5132,
-      "qty": 5140,
-      "cost": 21845.0,
-      "basketValue": 107604.99,
+      "lost": 4908,
+      "qty": 4920,
+      "cost": 20910.0,
+      "basketValue": 102053.95,
       "baskets": {
-        "Office Party Sharing Tray": 1045,
-        "Classic Holiday Cookie Basket": 926,
-        "Winter Wonderland Grand Basket": 146
+        "Office Party Sharing Tray": 1002,
+        "Classic Holiday Cookie Basket": 888,
+        "Winter Wonderland Grand Basket": 128
       },
-      "supplierName": "Cocoa Ridge Chocolatiers",
+      "supplierName": "Harvest Hollow Nut Co.",
       "lead": 8,
-      "leadN": 276,
+      "leadN": 259,
       "xmasQty": 0,
       "life": 39,
       "key": "B-PART003",
@@ -534,18 +572,18 @@
       "deliveries": [
         [
           "2027-01-11",
-          1570
+          1400
         ],
         [
           "2027-01-18",
-          1660
+          1620
         ],
         [
           "2027-01-25",
-          1910
+          1900
         ]
       ],
-      "lostAfterOrder": 5132
+      "lostAfterOrder": 4908
     }
   ],
   "flagship": {
@@ -553,48 +591,48 @@
     "n": 1,
     "title": "Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec",
     "part": "Dark Chocolate Santas",
-    "need": 19024,
+    "need": 18310,
     "onHand": 970,
     "canShip": 380,
     "expired": 350,
     "inWindow": 240,
     "onTrucks": 1898,
     "onOrder": 5372,
-    "short": 11374,
+    "short": 10660,
     "stop": "2026-12-23",
     "orderBy": "2026-12-15",
-    "orderQty": 11420,
-    "orderUSD": 37115,
+    "orderQty": 10680,
+    "orderUSD": 34710,
     "weeklyDeliveries": 6,
     "firstDelivery": "2026-12-23",
-    "supplier": "Cocoa Ridge Chocolatiers",
+    "supplier": "Harvest Hollow Nut Co.",
     "leadDaysP90": 8,
-    "leadDeliveries": 276,
-    "basketsNotBuilt": 3190,
+    "leadDeliveries": 259,
+    "basketsNotBuilt": 2988,
     "baskets": {
-      "Office Party Sharing Tray": 1806,
-      "Chocolate Deluxe Basket": 1384
+      "Office Party Sharing Tray": 1697,
+      "Chocolate Deluxe Basket": 1291
     },
-    "basketsUSD": 182304,
-    "christmasOnlyQty": 930,
+    "basketsUSD": 170748,
+    "christmasOnlyQty": 600,
     "options": [
       {
         "n": "A",
-        "name": "Order 11,420 from Cocoa Ridge",
-        "cost": 37115.0,
-        "usd": 37115
+        "name": "Order 10,680 from Harvest Hollow",
+        "cost": 34710.0,
+        "usd": 34710
       },
       {
         "n": "B",
-        "name": "Order Christmas only (930)",
-        "cost": 3022.5,
-        "usd": 3022
+        "name": "Order Christmas only (600)",
+        "cost": 1950.0,
+        "usd": 1950
       },
       {
         "n": "C",
         "name": "Wait",
-        "cost": 182304.47,
-        "usd": 182304
+        "cost": 170748.23,
+        "usd": 170748
       }
     ]
   },
