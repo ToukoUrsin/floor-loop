@@ -334,4 +334,6 @@ def refresh(mc=True):
                o["part"], o["name"], 1, str(o["stop"]), str(o["orderBy"]), str(o["lands"]), o["lost"], o["qty"], o["cost"], o["basketValue"],
                o["supplierId"], o["supplierName"], title(o)[:250], detail(o)[:2000], json.dumps(facts)[:8000], json.dumps(o["series"])[:16000],
                k.get("action"), k.get("actionAt"), k.get("actionBy"))
+    # new rows (new IDs): the PartOrder cube must be built again before SCO's next KPI rerun reads it
+    iris.gref("^FloorLoop").set(["cubeDirty", "FloorLoopPartOrder"], 1)
     return {"parts": len(out), "first": out[0]["name"] if out else None, "stop": str(out[0]["stop"]) if out else None}
