@@ -89,7 +89,7 @@ const doneWhen = s => { const d = String(s), t = Date.parse(d.replace(" ", "T").
 const actedTxt = l => {
   const a = l.acted || [], po = a.filter(x => x.kind === "po"), hold = a.filter(x => x.kind === "hold");
   const D = "/api/SC/scdata/v1";
-  return po.map(x => ` <span class="acted">Purchase order <a href="${D}/purchaseorders/${encodeURIComponent(x.po)}" target="_blank" rel="noopener">${esc(x.number)}</a> is in SCO: ${esc(x.lines.map(y => `${fmtN(y.qty)} ${y.name}`).join(" and "))} from ${esc(x.supplier)}, ${usd(x.value)}, due ${esc(x.dueText)}.</span>`).join("")
+  return po.map(x => ` <span class="acted">Purchase order <a href="${D}/purchaseorders/${encodeURIComponent(x.po)}" target="_blank" rel="noopener">${esc(x.number)}</a> is in SCO: ${esc(poWhat(x))} from ${esc(x.supplier)}, ${usd(x.value)}, ${x.lines.length > 1 && x.lines.every(y => y.due) ? `${x.lines.length} weekly deliveries from ${esc(x.dueText)}` : `due ${esc(x.dueText)}`}.</span>`).join("")
     + hold.map(h => { const xs = h.lots || []; return ` <span class="acted">${xs.length === 1 ? "Lot" : "Lots"} ${xs.slice(0, 6).map(x => `<a href="${D}/productinventories/${encodeURIComponent(x.inventory)}" target="_blank" rel="noopener">${esc(x.lot)}</a>`).join(", ")}${xs.length > 6 ? ` and ${xs.length - 6} more` : ""} ${xs.length === 1 ? "is" : "are"} on hold in SCO's inventory.</span>`; }).join("");
 };
 const accepted = l => !!(l.done && (l.accepted || /accepted the risk/.test(l.sco?.note || "")));
