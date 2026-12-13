@@ -248,6 +248,8 @@ ClassMethod LinesCached(host As %String, fresh As %Boolean = 0, wait As %Integer
 {
 	set fp = ..CacheFP(), c = $get(^FloorLoop("linesCache", host))
 	if ($listget(c, 1) = fp) && ($listget(c, 2) '= "") quit $listget(c, 2)
+	// a reset is rebuilding every Issue (about a minute): the last whole list until it is done
+	if $data(^FloorLoop("resetting")) && ($zhorolog - ^FloorLoop("resetting") < 400) && ($listget(c, 2) '= "") quit $listget(c, 2)
 	if 'fresh && ($listget(c, 2) '= "") { job ##class(FloorLoop.REST).WarmLines(host)  quit $listget(c, 2) }
 	lock +^FloorLoop("linesBuild", host):wait
 	set ok = $test
@@ -473,7 +475,10 @@ ClassMethod Undo1(key As %String) As %Status
 	set res = {}.%FromJSON(##class(FloorLoop.Setup).UndoPy(line.kind, line.objects.%ToJSON()))
 	// an order or a hold its pick made in SCO's data goes too
 	do ##class(FloorLoop.Interop.LineAnalysis).Unact(line.issues.%ToJSON())
-	// the same SCO Issues open again: what the Done wrote on them stays in the resolution note, after the reopening
+	// the same SCO Issues open again: what the Done wrote on them stays in the resolution note, after the reopening.
+	// Not while a KPI rerun is between its cube build and its Issue update (it would close them again)
+	lock +^FloorLoop("cubeKpi"):10
+	set kl = $test
 	set at = $zdatetime($ztimestamp, 3, 1, 3), it = line.issues.%GetIterator(), res.issues = []
 	while it.%GetNext(.k, .uid) {
 		set id = ""
@@ -486,6 +491,7 @@ ClassMethod Undo1(key As %String) As %Status
 		do issue.%Save()
 		do res.issues.%Push(uid)
 	}
+	lock:kl -^FloorLoop("cubeKpi")
 	// the line open again in every cached list at once (the page's next read is quick); a full rebuild follows in the background
 	do ..PatchDone(line.key, "", {}, 0)
 	// the KPI cube, SCO's KPI issue rerun (which queues SCO's issue analysis of the reopened Issues: new options) and the
@@ -557,6 +563,14 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 		if 'has quit {"http":400, "body":{"key":(key), "error":"no such option", "option":(option), "message":("SCO's analysis of this line has no option "_option_". Nothing was closed.")}}
 	}
 	set pick = ..Pick(line, option)
+	// an order line acts only through SCO's analysis (its options carry the order): never a bare close that orders nothing
+	if (line.kind = "order") && ('$isobject(line.analysis) || (line.analysis.status '= "workflow")) {
+		set a2 = "", uid0 = $select($isobject(line.issues)&&line.issues.%Size():line.issues.%Get(0), 1:""), id0 = ""
+		&sql(SELECT ID INTO :id0 FROM SC_Data.Issue WHERE uid = :uid0)
+		if 'SQLCODE { set a2 = {}.%FromJSON(..AnalysisFor(id0)) }
+		if '$isobject(a2) || (a2.status '= "workflow") quit {"http":409, "body":{"key":(key), "busy":true, "message":"SCO's issue analysis is still working out this line's options (a few seconds after a reopen). Tap Done again in a moment; nothing was changed."}}
+		set line.analysis = a2, pick = ..Pick(line, option)
+	}
 	// the list read here has no finished analysis for the line, but SCO may have one waiting: read SCO's own record of it
 	if (pick.n = "") && $isobject(line.issues) && line.issues.%Size() {
 		set uid = line.issues.%Get(0), id = ""
@@ -636,7 +650,7 @@ ClassMethod CompleteOption(uid As %String, option As %String, comment As %String
 	set r = ##class(SC.Core.API.KPI.IssueApiImpl).CompleteWorkflow(uid, {"selectedOption":(option), "comment":(comment)}, .code)
 	set ^FloorLoop("completeLog", uid) = $listbuild($zdatetime($ztimestamp, 3, 1, 3), option, $get(code), $select($isobject(r):r.%ToJSON(), 1:r))
 	if $get(code)'=200 { kill ^FloorLoop("completing", uid)  quit }
-	for k=1:1:100 {
+	for k=1:1:600 {
 		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, status FROM SC_Data.Issue WHERE uid = ?", uid)
 		quit:'rs.%Next()
 		// only the two fields SCO leaves empty (its note and resolution type stay as its process wrote them); after an Undo or a
@@ -647,7 +661,7 @@ ClassMethod CompleteOption(uid As %String, option As %String, comment As %String
 			quit
 		}
 		quit:rs.status="open"
-		hang 0.1
+		hang 0.2
 	}
 	kill ^FloorLoop("completing", uid)
 }
@@ -1016,7 +1030,10 @@ ClassMethod Reset() As %Status
 ClassMethod ResetJob()
 {
 	lock +^FloorLoop("resetRun"):0  else  quit
-	try { do ##class(FloorLoop.Setup).Reset()  do ..MarkStale() } catch e { set ^FloorLoop("resetErr") = e.DisplayString() }
+	set ^FloorLoop("resetting") = $zhorolog
+	try { do ##class(FloorLoop.Setup).Reset()  do ##class(FloorLoop.Setup).AnalysesReady(240) } catch e { set ^FloorLoop("resetErr") = e.DisplayString() }
+	kill ^FloorLoop("resetting")
+	do ..MarkStale()
 	lock -^FloorLoop("resetRun")
 }
 

@@ -287,8 +287,10 @@ ClassMethod RaiseIssues() As %String
 	// never while a cube is being built (its KPI would list fewer objects and SCO would close their Issues)
 	lock +^FloorLoop("cubeKpi"):180
 	set lk = $test
-	// a cube an Undo made stale is built again first, inside the lock (never a KPI rerun on a cube from before the Undo)
-	set c = "" for { set c = $order(^FloorLoop("cubeDirty", c))  quit:c=""  kill ^FloorLoop("cubeDirty", c)  try { do ##class(%DeepSee.Utils).%BuildCube(c, 0, 0) } catch { }  kill ^FloorLoop("building", c) }
+	// every cube behind an issue KPI is built again first, inside the lock: a KPI rerun never reads a cube from before the
+	// last Done or Undo (it would close as "no longer valid" an Issue an Undo has just reopened)
+	kill ^FloorLoop("cubeDirty")
+	for c = "FloorLoopPartOrder","FloorLoopSupplierCall","FloorLoopSite","FloorLoopTruck","FloorLoopLot","FloorLoopPromise" { try { do ##class(%DeepSee.Utils).%BuildCube(c, 0, 0) } catch { }  kill ^FloorLoop("building", c) }
 	// an Issue still on its way through SCO's workflow (status workflow, or a Done in flight) is left alone
 	set list = $listfromstring(..#ISSUEKPIS)
 	for i=1:1:$listlength(list) {
@@ -346,7 +348,7 @@ ClassMethod Analyse() As %Integer
 	// covers a demo machine that stopped in the middle of the master task, which leaves that task suspended.
 	lock +^FloorLoop("analysePoll"):0 else  quit n
 	try {
-		for i=1:1:45 {
+		for i=1:1:150 {
 			set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = ? AND status IN ('created', 'in progress', 'running custom bp')", proc)
 			quit:'rs.%Next()||'rs.n
 			hang 2
