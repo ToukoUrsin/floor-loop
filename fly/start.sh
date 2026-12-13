@@ -8,6 +8,10 @@
       curl -s -m 60 -o /dev/null http://127.0.0.1:8080/api/floorloop/dashboard
       curl -s -m 60 -o /dev/null http://127.0.0.1:8080/api/floorloop/weather
       curl -s -m 60 -o /dev/null http://127.0.0.1:8080/api/floorloop/dashboard.pdf
+      # the lot check and the item pick read stock tables a cold machine has not touched yet
+      curl -s -m 60 -o /dev/null "http://127.0.0.1:8080/api/floorloop/lot?soft=1&code=6af9dd79"
+      curl -s -m 60 -o /dev/null "http://127.0.0.1:8080/api/floorloop/fefo/candy%20canes"
+      curl -s -m 60 -o /dev/null http://127.0.0.1:8080/api/floorloop/stats
       break
     fi
     sleep 1
