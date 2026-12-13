@@ -323,6 +323,41 @@ ClassMethod ReAnalyse(uid As %String)
 	} catch e { set ^FloorLoop("reAnalyseErr") = e.DisplayString() }
 }
 
+/// Heavy follow-up work after a Done or an Undo (cube builds, the plan replay, SCO's KPI rerun, the inbox tasks) runs in one
+/// process, 6 s after the last change, so taps close together share it and the one-CPU demo machine stays responsive.
+ClassMethod Kick(cube As %String, undo As %Boolean = 0)
+{
+	set ^FloorLoop("cubeDirty", cube) = 1, ^FloorLoop("settleAt") = $zhorolog
+	set:undo ^FloorLoop("settleUndo") = 1
+	lock +^FloorLoop("settle"):0
+	if $test { lock -^FloorLoop("settle")  job ##class(FloorLoop.REST).Settle() }
+}
+
+ClassMethod Settle()
+{
+	lock +^FloorLoop("settle"):0  else  quit
+	try {
+		for round=1:1:20 {
+			for { set w = 6 - ($zhorolog - $get(^FloorLoop("settleAt"), 0))  quit:w<=0  hang $select(w>1:1, 1:w) }
+			set at = $get(^FloorLoop("settleAt")), undo = $get(^FloorLoop("settleUndo"))
+			kill ^FloorLoop("settleUndo")
+			if undo {
+				try { do ##class(FloorLoop.Setup).Cover() } catch { }
+				try { do ##class(FloorLoop.Setup).RaiseIssues() } catch { }
+				try { do ##class(FloorLoop.Interop.Tasks).OpenAll() } catch { }
+			} else {
+				lock +^FloorLoop("cubeKpi"):120
+				set ok = $test
+				set c = "" for { set c = $order(^FloorLoop("cubeDirty", c))  quit:c=""  kill ^FloorLoop("cubeDirty", c)  try { do ##class(%DeepSee.Utils).%BuildCube(c, 0, 0) } catch { }  kill ^FloorLoop("building", c) }
+				lock:ok -^FloorLoop("cubeKpi")
+			}
+			set ^FloorLoop("dashCache", "fp") = ""
+			quit:($get(^FloorLoop("settleAt"))=at)&&'$data(^FloorLoop("settleUndo"))&&'$data(^FloorLoop("cubeDirty"))
+		}
+	} catch e { set ^FloorLoop("settleErr") = e.DisplayString() }
+	lock -^FloorLoop("settle")
+}
+
 ClassMethod AfterUndo(cube As %String)
 {
 	// one cube build and KPI rerun after another, never two at once (see BuildCube)
@@ -458,7 +493,7 @@ ClassMethod Undo1(key As %String) As %Status
 	set ^FloorLoop("building", res.cube) = ..Now(), ^FloorLoop("cubeDirty", res.cube) = 1
 	// SCO's issue analysis of the reopened line starts now, not after the cube and the KPI rerun (that took a minute or more)
 	if res.issues.%Size() job ##class(FloorLoop.REST).ReAnalyse(res.issues.%Get(0))
-	job ##class(FloorLoop.REST).AfterUndo(res.cube)
+	do ..Kick(res.cube, 1)
 	set ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("undo", line.key, "reopened "_res.n, ms)
 	write {"key":(line.key), "reopened":(res.n), "issues":(res.issues), "message":("Line "_line.n_" is open again: SCO reopened its "_$select(res.issues.%Size()=1:"Issue", 1:res.issues.%Size()_" Issues")_"."), "ms":(ms)}.%ToJSON()
@@ -558,7 +593,8 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 	// the IRIS BI cube catches up in its own process, so the floor never waits for it
 	if 'closed && ..WasDone(key) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 	set ^FloorLoop("building", res.cube) = ..Now()
-	job ##class(FloorLoop.REST).BuildCube(res.cube)
+	// the cube catches up in the one settle process, a few seconds after the last change (taps close together share one build)
+	do ..Kick(res.cube, 0)
 	// the list changes in this one line only: patch the cached list, so the next page load needs no rebuild
 	if 'left { do ..PatchDone(key, fpBefore, {"note":(comment), "user":(user), "closed":(at), "open":0, "total":(total), "option":($select(pick.n'="":pick.n_": "_pick.name, 1:""))}) }
 	else { do ..MarkStale() }
@@ -874,6 +910,9 @@ ClassMethod PrintBuild(kind As %String, a As %String, b As %String = "") As %Lis
 	set key = kind_"|"_a_"|"_b, h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(key))
 	lock +^FloorLoop("dashPdfBuild", h):50
 	set ok = $test
+	// one print laid out at a time on the whole machine (each takes the one CPU for half a minute)
+	lock +^FloorLoop("heavyPdf"):50
+	set hv = $test
 	try {
 		set c = $get(^FloorLoop("printCache", h)), old = $listget(c, 2)
 		if ($listget(c, 1) '= ..Fingerprint(0)) || '##class(%File).Exists($listget(c, 2)) {
@@ -890,7 +929,8 @@ ClassMethod PrintBuild(kind As %String, a As %String, b As %String = "") As %Lis
 				}
 			}
 		}
-	} catch e { lock:ok -^FloorLoop("dashPdfBuild", h)  throw e }
+	} catch e { lock:hv -^FloorLoop("heavyPdf")  lock:ok -^FloorLoop("dashPdfBuild", h)  throw e }
+	lock:hv -^FloorLoop("heavyPdf")
 	lock:ok -^FloorLoop("dashPdfBuild", h)
 	quit c
 }
@@ -938,7 +978,12 @@ ClassMethod CachedPDF(kind As %String, host As %String = "", fresh As %Boolean =
 	try {
 		set fp = ..Fingerprint(0)_"|"_host, c = $get(^FloorLoop("pdfCache", kind, host))
 		if ($listget(c, 1) = fp) && ##class(%File).Exists($listget(c, 2)) { set file = $listget(c, 2) }
-		else { set file = ..SheetFile(host, kind), ^FloorLoop("pdfCache", kind, host) = $listbuild(fp, file) }
+		else {
+			lock +^FloorLoop("heavyPdf"):50
+			set hv = $test
+			try { set file = ..SheetFile(host, kind), ^FloorLoop("pdfCache", kind, host) = $listbuild(fp, file) } catch e2 { lock:hv -^FloorLoop("heavyPdf")  throw e2 }
+			lock:hv -^FloorLoop("heavyPdf")
+		}
 	} catch e { lock:ok -^FloorLoop("pdfBuild", kind, host)  throw e }
 	lock:ok -^FloorLoop("pdfBuild", kind, host)
 	quit file
