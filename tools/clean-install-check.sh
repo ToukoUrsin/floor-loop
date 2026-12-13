@@ -9,7 +9,10 @@ echo "== commit $(git rev-parse --short HEAD 2>/dev/null || cat .commit 2>/dev/n
 if git rev-parse 2>/dev/null; then FILES=$(git ls-files); else FILES=$(find . -type f -not -path './.git/*'); fi
 echo "== files: $(echo "$FILES" | wc -l); csv files in the repo: $(echo "$FILES" | grep -ci '\.csv$' || true)"
 echo "== docker compose up -d --build"
-t0=$(date +%s); docker compose up -d --build >$T/fl-build.log 2>&1 || { tail -50 $T/fl-build.log; exit 1; }
+t0=$(date +%s)
+# FL_NOCACHE=1: build every layer again (no Docker build cache), as on a machine that never built Floor Loop
+if [ "${FL_NOCACHE:-0}" = 1 ]; then docker compose build --no-cache >$T/fl-build.log 2>&1 || { tail -50 $T/fl-build.log; exit 1; }; echo "   built without cache in $(( $(date +%s) - t0 )) s"; fi
+docker compose up -d --build >>$T/fl-build.log 2>&1 || { tail -50 $T/fl-build.log; exit 1; }
 echo "   built and started in $(( $(date +%s) - t0 )) s"
 echo "== wait for Floor Loop"
 for i in $(seq 1 180); do if curl -sf -m 5 "$B/api/floorloop/health"; then echo; break; fi; sleep 5; done
