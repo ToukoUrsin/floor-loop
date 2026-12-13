@@ -112,8 +112,16 @@ def build(host=""):
         if not o: continue
         f = _json.loads(o["facts"] or "{}")
         f["series"] = _json.loads(o["series"] or "{}")
-        lines.append(_line("B-" + o["part"], "order", "today", o["title"], o["detail"], o["basketValue"], [i], [o["part"]], f,
-                           "Order %s %s from %s now, in weekly deliveries; the first lands %s." % ("{:,}".format(int(o["qty"])), o["name"], o["supplierName"], _date(o["lands"]))))
+        l = _line("B-" + o["part"], "order", "today", o["title"], o["detail"], o["basketValue"], [i], [o["part"]], f,
+                  "Order %s %s from %s now, in weekly deliveries; the first lands %s." % ("{:,}".format(int(o["qty"])), o["name"], o["supplierName"], _date(o["lands"])))
+        if any(a.get("kind") == "po" for a in l["acted"]) and not f.get("ordered"):
+            # the order is in SCO but the stored replay predates it: replay this part now (about a second)
+            from . import cover
+            fresh = next((x for x in cover.assess() if x["part"] == o["part"]), None)
+            if fresh:
+                f["ordered"], f["lostAfter"] = fresh["ordered"], fresh["lostAfter"]
+                f["series"] = fresh["series"]
+        lines.append(l)
     # 1. suppliers to call (today)
     names = {r["uid"]: r["name"] for r in db.q("SELECT uid, name FROM SC_Data.Product")}
     sc = {r["supplierId"]: r for r in db.q("SELECT supplierId, supplierName, lateTrucks, atStake, title, detail, shortParts, backupName FROM FloorLoop_Data.SupplierCall")}

@@ -7,8 +7,8 @@ const fmtT = s => { const d = new Date(String(s).replace(" ", "T").slice(0, 16) 
 const fmtN = n => Number(n).toLocaleString("en-US");
 const usd = n => "USD " + Math.round(n || 0).toLocaleString("en-US");
 const pl = (n, a, b) => `${fmtN(n)} ${n === 1 ? a : (b || a + "s")}`;
-const KIND = {supplier: "Call supplier", store: "Call store", late: "Late orders", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
-const STAKE = {supplier: "late cargo at purchase price, plus the store orders waiting for a part the DC is short of",
+const KIND = {order: "Order a part", supplier: "Call supplier", store: "Call store", late: "Late orders", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
+const STAKE = {order: "baskets the plan can't build without the order, at store prices", supplier: "late cargo at purchase price, plus the store orders waiting for a part the DC is short of",
   store: "value of the store orders", late: "value of the late orders to ship now or to confirm", lot: "stock at purchase price", damp: "stock arriving during the damp spell, at purchase price", truck: "cargo at purchase price"};
 let live = false, snap = null, lines = [], filter = "all", reopenMin = 0;
 const expanded = new Set();
@@ -34,9 +34,9 @@ function headline() {
   // counts are what is left to do; the lines already done are named, so the totals on the cards below still add up
   // a line closed on an option that fixes nothing (wait, say nothing) is decided, not done: it is named apart
   const dn = k => { const d = lines.filter(l => l.kind === k && l.done), a = d.filter(accepted).length, n = d.length - a, p = [n && `${n} done`, a && `${a} closed with the risk accepted`].filter(Boolean); return p.length ? ` (${p.join(", ")})` : ""; };
-  const s = open("supplier").length, st = open("store").length, lo = open("lot").length, tr = open("truck").length, dm = open("damp")[0], la = open("late")[0];
+  const od = open("order").length, s = open("supplier").length, st = open("store").length, lo = open("lot").length, tr = open("truck").length, dm = open("damp")[0], la = open("late")[0];
   const today = [s && `call ${pl(s, "supplier")}${dn("supplier")}`, st && `${s ? "" : "call "}${pl(st, "store")}${dn("store")}`].filter(Boolean).join(" and ");
-  const parts = [today, la && la.facts.fromStock && `ship ${pl(la.facts.fromStock, "late order")}`, lo && `pull lots of ${pl(lo, "item")}${dn("lot")}`].filter(Boolean);
+  const parts = [od && `order ${pl(od, "part")}${dn("order")}`, today, la && la.facts.fromStock && `ship ${pl(la.facts.fromStock, "late order")}`, lo && `pull lots of ${pl(lo, "item")}${dn("lot")}`].filter(Boolean);
   const mon = [dm && "damp air", tr && `keep ${pl(tr, "truck")} wrapped${dn("truck")}`].filter(Boolean);
   $("#headline").innerHTML = (parts.length ? `Today: ${esc(parts.join(", "))}.` : "Today: nothing left to do.") + (mon.length ? ` <span class="n">Monday: ${esc(mon.join(", "))}.</span>` : "");
 }
@@ -128,7 +128,7 @@ function renderLines() {
       if (!tail) { html += lineHTML(l); continue; }
       if (seen[l.kind] === SHOW + 1) {
         const hid = ls.filter(x => x.kind === l.kind).slice(SHOW), rest = hid.length, nums = hid.map(x => x.n), lo = Math.min(...nums), hi = Math.max(...nums);
-        const word = {supplier: "supplier", store: "store", late: "line", lot: "item to pull", truck: "truck", damp: "spell"}[l.kind];
+        const word = {order: "part", supplier: "supplier", store: "store", late: "line", lot: "item to pull", truck: "truck", damp: "spell"}[l.kind];
         html += `<li class="tail"><button class="more" data-more="${l.kind}">Show ${lo === hi ? "line " + lo : `lines ${lo}\u2013${hi}`} (${rest} more ${rest === 1 ? word : word.replace(/^(\w+)/, "$1s")})</button></li>`;
       }
     }
@@ -161,10 +161,10 @@ async function settleTiles() {
 // after the Done: read the list again until the line shows the purchase order or the holds
 // (only the list: the KPI tiles can be slow while the cubes rebuild after a Done)
 async function settleActed(key, oname) {
-  if (!/^(Order from|Pull|Ship the in-date)/.test(oname || "")) return;
+  if (!/^(Order |Pull|Ship the in-date)/.test(oname || "")) return;
   for (let i = 0; i < 20; i++) {
     await new Promise(r => setTimeout(r, 1500));
-    try { const l = await get(API + "/lines", 20000); lines = applyUndone(l.lines); renderLines(); } catch {}
+    try { const l = await get(API + "/lines", 20000); lines = applyUndone(l.lines); renderLines(); renderMoment(); } catch {}
     const x = lines.find(y => y.key === key); if (x && x.done && (x.acted || []).length) return;
   }
 }
@@ -209,13 +209,36 @@ function heroLine() {
   const order = l => (l.analysis?.options || []).some(o => /^Order from/.test(o.name));
   // the first supplier line whose options include an order to the backup, done or not: a judge who finds it done sees what SCO did, and Undo
   const by = lines.slice().sort((x, y) => x.n - y.n);
-  const l = by.find(l => l.kind === "supplier" && order(l)) || by.find(l => l.kind === "supplier") || by[0];
+  const l = by.find(l => l.kind === "order") || by.find(l => l.kind === "supplier" && order(l)) || by.find(l => l.kind === "supplier") || by[0];
   if (l && live) heroKey = l.key;
   return l;
 }
 async function traceFor(key) {
   if (heroTrace.has(key)) return; heroTrace.set(key, null);
   try { const j = await get(`${API}/issues?line=${encodeURIComponent(key)}`, 15000); const t = (j.issues || []).map(i => i.analysis?.visualTrace).find(Boolean); heroTrace.set(key, t || null); if (t) renderMoment(); } catch { heroTrace.delete(key); }
+}
+// a purchase order's lines, by item (an order in weekly deliveries has one line per week)
+function poWhat(x) { const m = new Map(); (x.lines || []).forEach(y => m.set(y.name, (m.get(y.name) || 0) + y.qty)); return [...m].map(([n, q]) => `${fmtN(q)} ${n}`).join(" and "); }
+// a part the plan runs short of: the arithmetic, and the plan day by day (red: baskets not built), before and after the floor's order
+function planCard(l) {
+  const f = l.facts || {}, s = f.series || {}, po = (l.acted || []).find(x => x.kind === "po");
+  const after = !!po && Array.isArray(s.lostAfter), lost = (after ? s.lostAfter : s.lost) || [];
+  if (!lost.length) return "";
+  const W = 560, H = 86, L = 2, R = 2, T = 8, B = 20, n = lost.length, bw = (W - L - R) / n, max = Math.max(1, ...(s.lost || []));
+  const d0 = Date.parse(s.from + "T12:00:00Z"), day = i => new Date(d0 + i * 864e5);
+  const bars = lost.map((v, i) => v > 0 ? `<rect x="${(L + i * bw + 0.5).toFixed(1)}" y="${(T + (H - T - B) * (1 - v / max)).toFixed(1)}" width="${Math.max(1, bw - 1).toFixed(1)}" height="${((H - T - B) * v / max).toFixed(1)}" class="lost"/>` : `<rect x="${(L + i * bw + 0.5).toFixed(1)}" y="${H - B - 3}" width="${Math.max(1, bw - 1).toFixed(1)}" height="3" class="ok"/>`).join("");
+  const ticks = [0, ...lost.map((_, i) => i).filter(i => day(i).getUTCDate() === 1 || (day(i).getUTCDay() === 1 && i % 14 === 12))].filter((v, i, a) => a.indexOf(v) === i);
+  const stopI = Math.round((Date.parse(f.stop + "T12:00:00Z") - d0) / 864e5);
+  const dm = d => d.toLocaleDateString("en-GB", {day: "numeric", month: "short", timeZone: "UTC"});
+  const xmas = Math.round((Date.parse("2026-12-25T12:00:00Z") - d0) / 864e5);
+  const lab = [0, xmas, ...ticks.slice(1)].filter((v, i, a) => v >= 0 && v < n && a.indexOf(v) === i && (v === 0 || Math.abs(v - stopI) > 4 || after)).map(i => `<text x="${L + i * bw}" y="${H - 5}" class="ax">${esc(dm(day(i)))}</text>`).join("");
+  const stopM = !after && stopI >= 0 && stopI < n ? `<line x1="${L + stopI * bw}" x2="${L + stopI * bw}" y1="${T - 6}" y2="${H - B}" class="stopm"/><text x="${L + stopI * bw - 4}" y="${H - 5}" class="ax stopl" text-anchor="end">stops ${esc(dm(day(stopI)))}</text>` : "";
+  const lostN = lost.reduce((a, b) => a + b, 0);
+  const sum = [["need until 31 Jan", f.need], ["can ship now", f.usable], ["on trucks", f.trucks], ["on open orders", f.onPO]];
+  return `<div class="plan${after ? " after" : ""}">
+    <div class="psum">${sum.map(([k, v]) => `<span><b>${fmtN(v || 0)}</b>${esc(k)}</span>`).join("")}<span class="pshort"><b>${fmtN(after ? lostN : (f.lost || 0))}</b>short</span></div>
+    <p class="pnote">${after ? `With ${esc(po.number)} in SCO, the plan can build every basket to 31 Jan.` : `${fmtN(f.onHand || 0)} on the shelf, but ${fmtN(f.expired || 0)} expired and ${fmtN(f.inWindow || 0)} expire inside the 21-day window. Red: baskets the plan can't build, day by day.`}</p>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(f.name)}: units short per day, ${after ? "after the order: none" : "from " + fmtD(f.stop)}">${bars}${stopM}${lab}</svg></div>`;
 }
 function renderMoment() {
   const el = $("#moment"), l = heroLine(); if (!el || !l) return;
@@ -225,7 +248,7 @@ function renderMoment() {
   const open = lines.filter(x => !x.done).length;
   const ld = $("#lede"); if (ld && !ld.dataset.n) { ld.dataset.n = 1; } if (ld) ld.innerHTML = ld.innerHTML.replace(/Line \d+:$/, `Line ${l.n}:`);
   const head = `<div class="mk"><span>Line ${l.n} of ${lines.length}</span><span>${KIND[l.kind]}</span><span class="mm">${esc(l.atStakeText)} at stake</span></div>
-    <h2 class="mt">${esc(l.title)}</h2><p class="ms">${esc(first)}</p>`;
+    <h2 class="mt">${esc(l.title)}</h2>${l.kind === "order" ? planCard(l) : `<p class="ms">${esc(first)}</p>`}`;
   const p = pending.get(l.key);
   if (!l.done && !p) {
     const sel = drafts.get(id)?.option || (opts.find(x => x.recommended) || opts[0] || {}).n;
@@ -233,14 +256,14 @@ function renderMoment() {
       : `<div class="mol">${busyA(l) ? "SCO's issue analysis is working out the options\u2026" : ""}</div>`;
     const on = (opts.find(x => x.n === sel) || {}).name;
     el.innerHTML = head + tiles + `<div class="mrow"><label class="sr" for="mn-${l.key}">Note for SCO</label><input class="note" id="mn-${l.key}" maxlength="200" placeholder="Note for SCO (optional)" value="${esc(drafts.get(id)?.note || "")}"><button class="btn mdone" data-mdone="${l.key}"${busyA(l) ? " disabled" : ""}><span>Done${on ? ":" : ""}</span>${on ? `<span class="mon">${esc(on)}</span>` : ""}</button></div>
-      <p class="mf">Done sends your pick to SCO's issue workflow${opts.some(x => /^Order from/.test(x.name)) ? `; ${esc(opts.find(x => /^Order from/.test(x.name)).n)} also raises a purchase order in SCO` : ""}. ${pl(open - 1, "more line")} below.</p>`;
+      <p class="mf">Done sends your pick to SCO's issue workflow${opts.some(x => /^Order /.test(x.name)) ? `; ${esc(opts.filter(x => /^Order /.test(x.name)).map(x => x.n).join(" and "))} also raise${opts.filter(x => /^Order /.test(x.name)).length === 1 ? "s" : ""} a purchase order in SCO` : ""}. ${pl(open - 1, "more line")} below.</p>`;
     return;
   }
   // done, or Done sent and SCO still working
   const sco = l.sco || {}, acts = l.acted || [], po = acts.filter(x => x.kind === "po"), hold = acts.filter(x => x.kind === "hold");
   const chosen = (/^([A-Z])\b/.exec(String(a.chosen || "")) || [])[1] || picked.get(l.key)?.option || (/option ([A-Z])\b/.exec(sco.note || "") || [])[1] || "";
   const oname = p ? p.oname : ((a.options || []).find(x => x.n === chosen)?.name || picked.get(l.key)?.oname || "");
-  const stock = /^(Order from|Pull|Ship the in-date)/.test(oname);
+  const stock = /^(Order |Pull|Ship the in-date)/.test(oname);
   const D = "/api/SC/scdata/v1";
   const doneBy = (/: ([^)]+)\)$/.exec(sco.user || "") || [])[1];
   const seen = shownSteps.get(l.key) || new Set(); let si = 0;
@@ -249,7 +272,7 @@ function renderMoment() {
   const steps = [
     step(!p, p ? `Sending ${oname ? `<b>${esc(oname)}</b>` : "your pick"} to SCO's issue workflow\u2026` : `SCO's issue workflow took ${chosen ? `option <b>${esc(chosen)}</b>` : "the pick"}${oname ? `: ${esc(oname.replace(/\.$/, ""))}` : ""}${accepted(l) ? " (risk accepted: nothing fixed)" : ""}.`),
     p ? "" : step(true, `SCO closed ${sco.total === 1 ? "the Issue" : `all ${sco.total} Issues`}${sco.note ? ` with the note \u201c${esc(sco.note)}\u201d` : ""}${doneBy ? ` (by ${esc(doneBy)}, ${esc(doneWhen(l.doneAt))})` : l.doneAt ? ` (${esc(doneWhen(l.doneAt))})` : ""}. <a href="${API}/issues?line=${encodeURIComponent(l.key)}" target="_blank" rel="noopener">SC_Data.Issue</a>`),
-    ...po.map(x => step(true, `Purchase order <a href="${D}/purchaseorders/${encodeURIComponent(x.po)}" target="_blank" rel="noopener">${esc(x.number)}</a> is in <b>SC_Data.PurchaseOrder</b>: ${esc(x.lines.map(y => `${fmtN(y.qty)} ${y.name}`).join(" and "))} from ${esc(x.supplier)}, ${usd(x.value)}, due ${esc(x.dueText)}.`)),
+    ...po.map(x => step(true, `Purchase order <a href="${D}/purchaseorders/${encodeURIComponent(x.po)}" target="_blank" rel="noopener">${esc(x.number)}</a> is in <b>SC_Data.PurchaseOrder</b>: ${esc(poWhat(x))} from ${esc(x.supplier)}, ${usd(x.value)}, ${x.lines.length > 1 && x.lines.every(y => y.due) ? `${x.lines.length} weekly deliveries from ${esc(x.dueText)}` : `due ${esc(x.dueText)}`}.`)),
     ...hold.map(h => step(true, `${pl((h.lots || []).length, "lot")} on <b>Hold</b> in SCO's inventory (SC_Data.ProductInventory).`)),
     stock && !acts.length ? step(false, /^Order/.test(oname) ? "SCO's workflow is raising the purchase order\u2026" : "SCO's workflow is putting the lots on hold\u2026") : "",
     !p && heroTrace.get(l.key) ? step(true, `Every step is in SCO's <a href="${heroTrace.get(l.key)}" target="_blank" rel="noopener">Visual Trace</a> (sign in as judge / floorloop).`) : "",

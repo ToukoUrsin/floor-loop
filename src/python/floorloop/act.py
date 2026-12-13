@@ -50,6 +50,7 @@ def apply(uid, pick):
         _g().set(["acted", uid], s)
         if i["triggerObjectId"] == "FloorLoopPartsToOrder":
             _recover()
+        _bump()
         return s
     except Exception as e:
         _g().set(["actErr", uid], repr(e)[:500])
@@ -159,7 +160,13 @@ def undo(uids):
         _g().kill(["acted", uid])
     if n:
         _recover()
+        _bump()
     return n
+
+
+def _bump():
+    """The cached list is keyed on REST.Fingerprint, which reads this counter: a new order or hold shows at once."""
+    _g().set(["actedN"], int(_g().get(["actedN"]) or 0) + 1)
 
 
 def _recover():

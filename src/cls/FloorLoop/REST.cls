@@ -600,7 +600,7 @@ ClassMethod Fingerprint(analyses As %Boolean = 1) As %String
 	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(atStake),2)||'/'||SUM(hours) INTO :s3 FROM FloorLoop_Data.Damp)
 	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(wrapHours),2)||'/'||ROUND(SUM(margin),2) INTO :s4 FROM FloorLoop_Data.Truck)
 	&sql(SELECT COUNT(*)||'/'||SUM(fromStock)||'/'||SUM(confirm)||'/'||ROUND(SUM(atStake),2) INTO :s5 FROM FloorLoop_Data.LateShip)
-	quit c_"|"_m_"|"_s1_"|"_s2_"|"_s3_"|"_s4_"|"_s5_"|"_s6_"|"_##class(FloorLoop.Util).AsOf()_"|"_$get(^FloorLoop("weatherSource"))
+	quit c_"|"_m_"|"_s1_"|"_s2_"|"_s3_"|"_s4_"|"_s5_"|"_s6_"|"_$get(^FloorLoop("actedN"))_"|"_##class(FloorLoop.Util).AsOf()_"|"_$get(^FloorLoop("weatherSource"))
 }
 
 /// GET /dashboard : the SCO Business KPI values the web app shows (read through SCO's own KPI API class)
