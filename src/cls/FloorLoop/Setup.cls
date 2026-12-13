@@ -272,7 +272,9 @@ ClassMethod CreateKPIs() As %String
 }
 
 /// Asks SCO to (re)raise one Issue per object listed by each issue KPI, and close the ones no longer listed.
-ClassMethod RaiseIssues() As %String
+/// all=1 (setup, the hourly run): every issue cube is built again inside the lock first. all=0 (after a Done or Undo): only
+/// the cubes that changed.
+ClassMethod RaiseIssues(all As %Boolean = 1) As %String
 {
 	do ..EnsureCSP()
 	// an option the floor just picked is on its way through SCO's completeissueworkflow (a few seconds): let SCO close
@@ -288,8 +290,9 @@ ClassMethod RaiseIssues() As %String
 	// never while a cube is being built (its KPI would list fewer objects and SCO would close their Issues)
 	lock +^FloorLoop("cubeKpi"):180
 	set lk = $test
-	// a cube a Done or Undo changed is built again first, inside the lock, so this rerun never reads it from before that change
+	// the cubes are built again first, inside the lock, so this rerun never reads one mid-build or from before the last change
 	// (an Undo that lands during the rerun is reopened again below)
+	if all { for c = "FloorLoopPartOrder","FloorLoopSupplierCall","FloorLoopSite","FloorLoopTruck","FloorLoopLot","FloorLoopPromise" { set ^FloorLoop("cubeDirty", c) = 1 } }
 	set c = "" for { set c = $order(^FloorLoop("cubeDirty", c))  quit:c=""  kill ^FloorLoop("cubeDirty", c)  try { do ##class(%DeepSee.Utils).%BuildCube(c, 0, 0) } catch { }  kill ^FloorLoop("building", c) }
 	// an Issue still on its way through SCO's workflow (status workflow, or a Done in flight) is left alone
 	set list = $listfromstring(..#ISSUEKPIS)

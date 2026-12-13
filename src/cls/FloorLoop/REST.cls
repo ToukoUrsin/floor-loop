@@ -355,7 +355,7 @@ ClassMethod Settle()
 			kill ^FloorLoop("settleUndo")
 			if undo {
 				try { do ##class(FloorLoop.Setup).Cover(0) } catch { }
-				try { do ##class(FloorLoop.Setup).RaiseIssues() } catch { }
+				try { do ##class(FloorLoop.Setup).RaiseIssues(0) } catch { }
 				try { do ##class(FloorLoop.Interop.Tasks).OpenAll() } catch { }
 			} else {
 				lock +^FloorLoop("cubeKpi"):120
@@ -377,7 +377,7 @@ ClassMethod AfterUndo(cube As %String)
 	try { do ##class(FloorLoop.Setup).Cover(0) } catch { }
 	try { do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) } catch { }
 	kill ^FloorLoop("building", cube)  set ^FloorLoop("dashCache", "fp") = ""
-	try { do ##class(FloorLoop.Setup).RaiseIssues() } catch { }
+	try { do ##class(FloorLoop.Setup).RaiseIssues(0) } catch { }
 	do ##class(FloorLoop.Interop.Tasks).OpenAll()
 }
 
