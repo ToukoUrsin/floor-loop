@@ -301,6 +301,18 @@ ClassMethod RaiseIssues() As %String
 		set sc = ##class(SC.Core.Util.KpiIssueUtil).updateIssuesForKpi(def, .total, .new, .exist, .closed)
 		do out.%Set(name, {"total":(+$get(total)), "new":(+$get(new)), "closed":(+$get(closed)), "ok":($$$ISOK(sc))})
 	}
+	// an Undo that reopened Issues while this rerun held the lock: a cube built before it may have closed them as no longer valid
+	set u = "", re = 0
+	for { set u = $order(^FloorLoop("reopened", u), 1, t)  quit:u=""
+		if $zhorolog - t > 300 { kill ^FloorLoop("reopened", u)  continue }
+		set id = ""  &sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :u)
+		continue:SQLCODE
+		set issue = ##class(SC.Data.Issue).%OpenId(id)
+		continue:'$isobject(issue)||(issue.resolutionType'="noLongerValid")
+		set issue.status = "open", issue.closeTime = "", issue.resolutionType = "", issue.resolutionUser = "", issue.lastUpdatedTime = $zdatetime($ztimestamp, 3, 1, 3)
+		do issue.%Save()  set re = re + 1
+	}
+	do:re out.%Set("reopenedAgain", re)
 	lock:lk -^FloorLoop("cubeKpi")
 	// SCO's issue analysis for the lines that need one, in its own process (nobody waits for it)
 	job ##class(FloorLoop.Setup).Analyse()

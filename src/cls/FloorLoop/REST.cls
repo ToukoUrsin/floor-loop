@@ -477,7 +477,8 @@ ClassMethod Undo1(key As %String) As %Status
 	do ##class(FloorLoop.Interop.LineAnalysis).Unact(line.issues.%ToJSON())
 	// the same SCO Issues open again: what the Done wrote on them stays in the resolution note, after the reopening.
 	// Not while a KPI rerun is between its cube build and its Issue update (it would close them again)
-	lock +^FloorLoop("cubeKpi"):10
+	// (no wait: if a rerun holds the lock, it reopens these again after its update; see Setup.RaiseIssues)
+	lock +^FloorLoop("cubeKpi"):0
 	set kl = $test
 	set at = $zdatetime($ztimestamp, 3, 1, 3), it = line.issues.%GetIterator(), res.issues = []
 	while it.%GetNext(.k, .uid) {
@@ -487,9 +488,10 @@ ClassMethod Undo1(key As %String) As %Status
 		set issue = ##class(SC.Data.Issue).%OpenId(id)
 		continue:'$isobject(issue)||(issue.status="open")
 		set issue.resolutionNote = $extract("Reopened "_$translate($piece(at,".",1),"T"," ")_" UTC with Undo on the page. Before that: "_issue.resolutionNote, 1, 512)
-		set issue.status = "open", issue.closeTime = "", issue.resolutionUser = "", issue.lastUpdatedTime = at
+		set issue.status = "open", issue.closeTime = "", issue.resolutionUser = "", issue.resolutionType = "", issue.lastUpdatedTime = at
 		do issue.%Save()
 		do res.issues.%Push(uid)
+		set ^FloorLoop("reopened", uid) = $zhorolog
 	}
 	lock:kl -^FloorLoop("cubeKpi")
 	// the line open again in every cached list at once (the page's next read is quick); a full rebuild follows in the background
