@@ -131,7 +131,7 @@ IPM installs the two Python packages from requirements.txt, copies the web and d
 
 ### The whole check in one script
 
-`tools/clean-install-check.sh` does everything below from a fresh copy: `docker compose up -d --build`, `Verify()`, the REST API, a Done with option B that raises a purchase order in SCO, and the store-call backtest rerun from the contest CSVs. [logs/clean-install.txt](logs/clean-install.txt) is its last run, on a Linux machine that had never run Floor Loop: built and up in 517 s, ALL OK, purchase order raised, backtest reproduced (87.7% and 71.5%).
+`tools/clean-install-check.sh` does everything below from a fresh clone: `docker compose up -d --build` (with `FL_NOCACHE=1`, every layer rebuilt), `Verify()`, the REST API, line 1's Done with option A that raises the purchase order in SCO and replays the plan with it, and the store-call backtest rerun from the contest CSVs. [logs/clean-install.txt](logs/clean-install.txt) is its last run, on the commit it names: built without cache in 135 s (the SCO image was already pulled), up after 143 s, ALL OK, purchase order raised with nothing short after it, backtest reproduced (97.1%, 95.1%, 87.7%).
 
 ### Check the install
 
