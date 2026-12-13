@@ -65,7 +65,12 @@ ClassMethod FEFO(item As %String) As %Status
 	// item as the floor types it ("candy canes", "part 14", a GTIN) and days as "21", "21d" or "3 weeks"
 	set r = {}.%FromJSON(..ResolveItem(item, $get(%request.Data("days",1))))
 	if r.daysError '= "" { set %response.Status = "400 Bad Request"  write {"error":"bad days", "message":(r.daysError)}.%ToJSON()  quit $$$OK }
-	if r.item = "" { set %response.Status = "404 Not Found"  write {"error":"unknown item", "item":(item), "message":(r.message), "didYouMean":(r.didYouMean)}.%ToJSON()  quit $$$OK }
+	if r.item = "" {
+		// more than one item matches ("cookies"): 300 with the matches, not a 404
+		set amb = $isobject(r.didYouMean) && (r.didYouMean.%Size() > 1)
+		set %response.Status = $select(amb:"300 Multiple Choices", 1:"404 Not Found")
+		write {"error":($select(amb:"ambiguous item", 1:"unknown item")), "item":(item), "message":(r.message), "didYouMean":(r.didYouMean)}.%ToJSON()  quit $$$OK
+	}
 	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.ProductInventory WHERE siteLocationId = :site)
 	if 'n { set %response.Status = "404 Not Found"  write {"error":"unknown site", "site":(site), "message":("Floor Loop has no stock at "_site_". It covers LOC-WARE-001, CrunchCo's DC in Harrisburg PA.")}.%ToJSON()  quit $$$OK }
 	set out = ##class(FloorLoop.FEFO).Next(r.item, site, r.days)
@@ -177,6 +182,11 @@ ClassMethod PatchDone(key As %String, fpBefore As %String, sco As %DynamicObject
 							do l.%Set("done", 0, "boolean")  do l.%Set("accepted", 0, "boolean")  do l.%Set("doneAt", "", "null")  set l.acted = []  set n = $select($isobject(l.issues):l.issues.%Size(), 1:0), l.sco = {"open":(n), "total":(n)}
 							// SCO analyses the reopened Issues again: the page says so until the rebuilt list has the new options
 							if $isobject(l.analysis) { set l.analysis.status = "created"  do l.analysis.%Set("chosen", "", "null") }
+							// a part order undone: its replay is the plan without the order until FloorLoop.cover runs again (seconds)
+							if $isobject(l.facts) && (+l.facts.ordered > 0) {
+								set l.facts.ordered = 0, l.facts.lostAfter = l.facts.lost
+								if $isobject(l.facts.series) { set l.facts.series.lostAfter = l.facts.series.lost, l.facts.series.usableAfter = l.facts.series.usable }
+							}
 						}
 						set ok = 1  quit
 					}
@@ -616,7 +626,8 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 	else { do ..MarkStale() }
 	// the line's task in SCO's Workflow inbox: completed by CloseLine once this line is no longer locked
 	set:closed&&(by'="inbox") task = $listbuild(key, $select(who'="":who, 1:by))
-	set res.closed = closed, res.ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
+	// res.note is what the line did; resolutionNote is the full text SCO keeps on the Issue (with the floor's own note)
+	set res.closed = closed, res.resolutionNote = comment, res.ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("line", key, "closed "_closed, res.ms)
 	quit {"http":200, "body":(res)}
 }
@@ -885,7 +896,9 @@ ClassMethod PrintPDF(kind As %String, a As %String, b As %String = "") As %Statu
 {
 	set c = ..PrintFile(kind, a, b)
 	if $listget(c, 5) = "pending" {
-		set %response.ContentType = "text/html"
+		// 202: the print is being made; a browser reloads this page, a script retries after Retry-After
+		set %response.ContentType = "text/html", %response.Status = "202 Accepted"
+		do %response.SetHeader("Retry-After", "10")
 		write "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=8><title>Printing</title><body style=""font:16px system-ui;margin:40px"">IRIS BI is running every widget for this print. This page reloads by itself in a few seconds.</body>"
 		quit $$$OK
 	}
