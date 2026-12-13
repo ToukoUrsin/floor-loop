@@ -160,8 +160,7 @@ def undo(uids):
             _g().set(["actErr", uid], "undo: " + repr(e)[:480])
         _g().kill(["acted", uid])
     if n:
-        _recover()
-        _bump()
+        _bump()     # REST.AfterUndo replays the plan in its own process (FloorLoop.cover), so Undo answers at once
     return n
 
 

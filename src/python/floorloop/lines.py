@@ -117,6 +117,7 @@ def build(host=""):
     lines = []
     # 0. parts the plan runs short of: order before the last day an order can land (today)
     import json as _json
+    replay = None
     po = {r["part"]: r for r in db.q("SELECT part, name, stopDate, orderBy, lands, lost, qty, cost, basketValue, supplierName, title, detail, facts, series FROM FloorLoop_Data.PartOrder")}
     for i in sorted(by[KPI_ORDER], key=lambda i: str((po.get(i["impactedObjectId"]) or {}).get("stopDate") or "9")):
         o = po.get(i["impactedObjectId"])
@@ -127,10 +128,12 @@ def build(host=""):
                   "Order %s %s from %s now, in weekly deliveries; the first is due %s." % ("{:,}".format(int(o["qty"])), o["name"], o["supplierName"],
                                                                                              _date((f.get("deliveries") or [[o["lands"]]])[0][0])))
         if any(a.get("kind") == "po" for a in l["acted"]) or f.get("ordered"):
-            # the floor's order is in SCO, or was until an Undo: replay this part now (about a second), so the line never
+            # the floor's order is in SCO, or was until an Undo: replay the plan now (once per list), so the line never
             # shows a stored replay from before the order or from before the Undo
             from . import cover
-            fresh = next((x for x in cover.assess() if x["part"] == o["part"]), None)
+            if replay is None:
+                replay = {x["part"]: x for x in cover.assess()}
+            fresh = replay.get(o["part"])
             if fresh:
                 f["ordered"], f["lostAfter"] = fresh["ordered"], fresh["lostAfter"]
                 f["series"] = fresh["series"]

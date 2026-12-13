@@ -169,7 +169,10 @@ ClassMethod PatchDone(key As %String, fpBefore As %String, sco As %DynamicObject
 					set all = {}.%FromJSON($listget(c, 2)), it = all.lines.%GetIterator()
 					while it.%GetNext(.i, .l) {
 						continue:$zconvert(l.key, "U")'=$zconvert(key, "U")
-						if done { do l.%Set("done", 1, "boolean")  set l.doneAt = sco.closed, l.sco = sco  do l.%Set("accepted", (sco.note [ "accepted the risk"), "boolean") }
+						if done {
+							do l.%Set("done", 1, "boolean")  set l.doneAt = sco.closed, l.sco = sco  do l.%Set("accepted", (sco.note [ "accepted the risk"), "boolean")
+							if $isobject(l.analysis) && (sco.option '= "") { set l.analysis.status = "completed", l.analysis.chosen = sco.option }
+						}
 						else {
 							do l.%Set("done", 0, "boolean")  do l.%Set("accepted", 0, "boolean")  do l.%Set("doneAt", "", "null")  set l.acted = []  set n = $select($isobject(l.issues):l.issues.%Size(), 1:0), l.sco = {"open":(n), "total":(n)}
 							// SCO analyses the reopened Issues again: the page says so until the rebuilt list has the new options
@@ -286,8 +289,32 @@ ClassMethod Building() As %Boolean
 	quit on
 }
 
+/// One reopened Issue gets a new SCO issue analysis at once; SCO's status check runs every second until its options wait in
+/// Workflow, then the cached lists are rebuilt so the page shows them.
+ClassMethod ReAnalyse(uid As %String)
+{
+	try {
+		do ##class(FloorLoop.Setup).EnsureCSP()
+		set proc = "FloorLoop Line Analysis", id = ""
+		&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
+		quit:SQLCODE
+		do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET processName = ? WHERE ID = ?", proc, id)
+		set r = ##class(SC.Core.API.KPI.IssueApiImpl).RunIssueAnalysis(uid, {"processName":(proc)}, .code)
+		for i=1:1:60 {
+			hang 1
+			set st = ""
+			&sql(SELECT TOP 1 status INTO :st FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :id AND processName = :proc ORDER BY ID DESC)
+			quit:st="workflow"
+			do ##class(SC.Core.Tasks.CheckIssueAnalysisStatus).%New().OnTask()
+		}
+		do ..MarkStale()
+	} catch e { set ^FloorLoop("reAnalyseErr") = e.DisplayString() }
+}
+
 ClassMethod AfterUndo(cube As %String)
 {
+	// a part order undone: the plan is replayed without it (FloorLoop.cover), off the floor's request
+	try { do ##class(FloorLoop.Setup).Cover() } catch { }
 	try { do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) } catch { }
 	kill ^FloorLoop("building", cube)  set ^FloorLoop("dashCache", "fp") = ""
 	try { do ##class(FloorLoop.Setup).RaiseIssues() } catch { }
@@ -414,6 +441,8 @@ ClassMethod Undo1(key As %String) As %Status
 	// the KPI cube, SCO's KPI issue rerun (which queues SCO's issue analysis of the reopened Issues: new options) and the
 	// line's task in the inbox come back in their own process, so the floor never waits for them; the KPI tiles wait for the cube
 	set ^FloorLoop("building", res.cube) = ..Now()
+	// SCO's issue analysis of the reopened line starts now, not after the cube and the KPI rerun (that took a minute or more)
+	if res.issues.%Size() job ##class(FloorLoop.REST).ReAnalyse(res.issues.%Get(0))
 	job ##class(FloorLoop.REST).AfterUndo(res.cube)
 	set ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("undo", line.key, "reopened "_res.n, ms)
@@ -508,7 +537,7 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 	set ^FloorLoop("building", res.cube) = ..Now()
 	job ##class(FloorLoop.REST).BuildCube(res.cube)
 	// the list changes in this one line only: patch the cached list, so the next page load needs no rebuild
-	if 'left { do ..PatchDone(key, fpBefore, {"note":(comment), "user":(user), "closed":(at), "open":0, "total":(total)}) }
+	if 'left { do ..PatchDone(key, fpBefore, {"note":(comment), "user":(user), "closed":(at), "open":0, "total":(total), "option":($select(pick.n'="":pick.n_": "_pick.name, 1:""))}) }
 	else { do ..MarkStale() }
 	// the line's task in SCO's Workflow inbox: completed by CloseLine once this line is no longer locked
 	set:closed&&(by'="inbox") task = $listbuild(key, $select(who'="":who, 1:by))
@@ -780,6 +809,11 @@ ClassMethod Dashboards() As %Status
 ClassMethod PrintPDF(kind As %String, a As %String, b As %String = "") As %Status
 {
 	set c = ..PrintFile(kind, a, b)
+	if $listget(c, 5) = "pending" {
+		set %response.ContentType = "text/html"
+		write "<!doctype html><meta charset=utf-8><meta http-equiv=refresh content=8><title>Printing</title><body style=""font:16px system-ui;margin:40px"">IRIS BI is running every widget for this print. This page reloads by itself in a few seconds.</body>"
+		quit $$$OK
+	}
 	if $listget(c, 3) '= "" { set data = {}.%FromJSON($listget(c, 3)), %response.ContentType = "application/json", %response.Status = $select(data.report:"400 Bad Request", 1:"404 Not Found")  write data.%ToJSON()  quit $$$OK }
 	set %response.ContentType = "application/pdf", %response.CharSet = "", %response.NoCharSetConvert = 1
 	do %response.SetHeader("Content-Disposition", "inline; filename="_$listget(c, 4)_".pdf")
@@ -801,7 +835,12 @@ ClassMethod PrintFile(kind As %String, a As %String, b As %String = "", wait As 
 		set c2 = $get(^FloorLoop("printCache", h))
 		quit $select(($listget(c2, 2) '= "") && (##class(%File).Exists($listget(c2, 2))):c2, 1:c)
 	}
-	quit ..PrintBuild(kind, a, b)
+	quit:wait<0 ..PrintBuild(kind, a, b)
+	// no print yet: lay it out in its own process and wait up to 40 s, so a busy demo machine answers before its proxy gives up
+	job ##class(FloorLoop.REST).PrintBuild(kind, a, b)
+	for i=1:1:200 { hang 0.2  set c2 = $get(^FloorLoop("printCache", h))  quit:($listget(c2, 2)'="")&&##class(%File).Exists($listget(c2, 2)) }
+	quit:($listget(c2, 2)'="")&&##class(%File).Exists($listget(c2, 2)) c2
+	quit $listbuild("", "", "", "", "pending")
 }
 
 /// Lays out one print (one process per print at a time; the others wait for it and get its file).
