@@ -165,7 +165,7 @@ async function settleActed(key, oname) {
   for (let i = 0; i < 20; i++) {
     await new Promise(r => setTimeout(r, 1500));
     try { const l = await get(API + "/lines", 20000); lines = applyUndone(l.lines); renderLines(); renderMoment(); } catch {}
-    const x = lines.find(y => y.key === key); if (x && x.done && (x.acted || []).length) return;
+    const x = lines.find(y => y.key === key); if (x && x.done && (x.acted || []).length && (x.kind !== "order" || x.facts?.ordered)) return;
   }
 }
 
