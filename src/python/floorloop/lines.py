@@ -7,8 +7,8 @@ from . import act, config, db, gs1, money
 
 KPI_SUPPLIER = "FloorLoopSuppliersToCall"; KPI_DAMP = "FloorLoopDampAir"
 KPI_TRUCK = "FloorLoopTrucksToHold"; KPI_LOT = "FloorLoopLotsToPull"; KPI_PROMISE = "FloorLoopPromisesAtRisk"
-KPI_LATE = "FloorLoopLateToShip"
-KPIS = (KPI_SUPPLIER, KPI_PROMISE, KPI_LATE, KPI_LOT, KPI_DAMP, KPI_TRUCK)
+KPI_LATE = "FloorLoopLateToShip"; KPI_ORDER = "FloorLoopPartsToOrder"
+KPIS = (KPI_ORDER, KPI_SUPPLIER, KPI_PROMISE, KPI_LATE, KPI_LOT, KPI_DAMP, KPI_TRUCK)
 # an Issue still to do: open, or analysed by SCO and waiting in SCO's Workflow for the floor to pick an option
 OPEN = ("open", "workflow")
 PROCESS = "FloorLoop Line Analysis"
@@ -104,6 +104,16 @@ def build(host=""):
     by = issues()
     today = asof()
     lines = []
+    # 0. parts the plan runs short of: order before the last day an order can land (today)
+    import json as _json
+    po = {r["part"]: r for r in db.q("SELECT part, name, stopDate, orderBy, lands, lost, qty, cost, basketValue, supplierName, title, detail, facts, series FROM FloorLoop_Data.PartOrder")}
+    for i in sorted(by[KPI_ORDER], key=lambda i: str((po.get(i["impactedObjectId"]) or {}).get("stopDate") or "9")):
+        o = po.get(i["impactedObjectId"])
+        if not o: continue
+        f = _json.loads(o["facts"] or "{}")
+        f["series"] = _json.loads(o["series"] or "{}")
+        lines.append(_line("B-" + o["part"], "order", "today", o["title"], o["detail"], o["basketValue"], [i], [o["part"]], f,
+                           "Order %s %s from %s now, in weekly deliveries; the first lands %s." % ("{:,}".format(int(o["qty"])), o["name"], o["supplierName"], _date(o["lands"]))))
     # 1. suppliers to call (today)
     names = {r["uid"]: r["name"] for r in db.q("SELECT uid, name FROM SC_Data.Product")}
     sc = {r["supplierId"]: r for r in db.q("SELECT supplierId, supplierName, lateTrucks, atStake, title, detail, shortParts, backupName FROM FloorLoop_Data.SupplierCall")}

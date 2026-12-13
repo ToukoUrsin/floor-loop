@@ -5,11 +5,11 @@
 Class FloorLoop.Setup
 {
 
-Parameter KPIS = "FloorLoopSupplierLate,FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopRHAlarmTrucks,FloorLoopLotsToPull,FloorLoopExpiringPct,FloorLoopPromisesAtRisk,FloorLoopLateOrders,FloorLoopLateToShip,FloorLoopRevenue";
+Parameter KPIS = "FloorLoopPartsToOrder,FloorLoopSupplierLate,FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopRHAlarmTrucks,FloorLoopLotsToPull,FloorLoopExpiringPct,FloorLoopPromisesAtRisk,FloorLoopLateOrders,FloorLoopLateToShip,FloorLoopRevenue";
 
-Parameter ISSUEKPIS = "FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopLotsToPull,FloorLoopPromisesAtRisk,FloorLoopLateToShip";
+Parameter ISSUEKPIS = "FloorLoopPartsToOrder,FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopLotsToPull,FloorLoopPromisesAtRisk,FloorLoopLateToShip";
 
-Parameter CUBES = "FloorLoopSupplier,FloorLoopSupplierCall,FloorLoopSite,FloorLoopTruck,FloorLoopLot,FloorLoopPromise,FloorLoopRevenue";
+Parameter CUBES = "FloorLoopPartOrder,FloorLoopSupplier,FloorLoopSupplierCall,FloorLoopSite,FloorLoopTruck,FloorLoopLot,FloorLoopPromise,FloorLoopRevenue";
 
 ClassMethod Dir() As %String
 {
@@ -38,6 +38,7 @@ ClassMethod Run(force As %Boolean = 0, live As %Boolean = 1) As %Status
 		do ..Log("suppliers: "_..Suppliers())
 		do ..Log("promises: "_..Promises())
 		do ..Log("late orders: "_..Late())
+		do ..Log("parts to order: "_..Cover())
 		do ..BuildCubes()
 		do ..Log("kpis: "_..CreateKPIs())
 		do ..Log("issues: "_..RaiseIssues())
@@ -73,6 +74,7 @@ ClassMethod Refresh(live As %Boolean = 1) As %DynamicObject
 	set out.damp = {}.%FromJSON(..Damp())
 	set out.suppliers = {}.%FromJSON(..Suppliers())
 	set out.promises = {}.%FromJSON(..Promises())
+	set out.cover = {}.%FromJSON(..Cover())
 	do ..BuildCubes()
 	set out.issues = {}.%FromJSON(..RaiseIssues())
 	quit out
@@ -87,6 +89,7 @@ ClassMethod Reset() As %String
 	&sql(UPDATE FloorLoop_Data.SupplierCall SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(UPDATE FloorLoop_Data.Damp SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(UPDATE FloorLoop_Data.LateShip SET action = NULL, actionAt = NULL, actionBy = NULL)
+	&sql(UPDATE FloorLoop_Data.PartOrder SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(DELETE FROM FloorLoop_Data.LotAction)
 	&sql(DELETE FROM FloorLoop_Data.Scan)
 	// SCO's option tasks for the Issues about to go: cancelled, so their analysis processes end without closing anything
@@ -130,6 +133,7 @@ T = [("FloorLoop_Data.Truck", "shipment", "FloorLoopTrucksToHold", "FloorLoopTru
      ("FloorLoop_Data.SupplierCall", "supplierId", "FloorLoopSuppliersToCall", "FloorLoopSupplierCall"),
      ("FloorLoop_Data.Damp", "site", "FloorLoopDampAir", "FloorLoopSite"),
      ("FloorLoop_Data.LateShip", "site", "FloorLoopLateToShip", "FloorLoopSite"),
+     ("FloorLoop_Data.PartOrder", "part", "FloorLoopPartsToOrder", "FloorLoopPartOrder"),
      ("FloorLoop_Data.LotAction", "lot", "FloorLoopLotsToPull", "FloorLoopLot")]
 n = 0; cubes = []
 for t, k, kpi, cube in T:
@@ -157,7 +161,8 @@ T = {"truck": ("FloorLoop_Data.Truck", "shipment", "FloorLoopTrucksToHold", "Flo
      "store": ("FloorLoop_Data.Promise", "salesOrder", "FloorLoopPromisesAtRisk", "FloorLoopPromise"),
      "supplier": ("FloorLoop_Data.SupplierCall", "supplierId", "FloorLoopSuppliersToCall", "FloorLoopSupplierCall"),
      "damp": ("FloorLoop_Data.Damp", "site", "FloorLoopDampAir", "FloorLoopSite"),
-     "late": ("FloorLoop_Data.LateShip", "site", "FloorLoopLateToShip", "FloorLoopSite")}
+     "late": ("FloorLoop_Data.LateShip", "site", "FloorLoopLateToShip", "FloorLoopSite"),
+     "order": ("FloorLoop_Data.PartOrder", "part", "FloorLoopPartsToOrder", "FloorLoopPartOrder")}
 t, k, kpi, cube = T.get(kind, ("FloorLoop_Data.LotAction", "lot", "FloorLoopLotsToPull", "FloorLoopLot"))
 n = 0
 for key in json.loads(objs):
@@ -214,6 +219,12 @@ ClassMethod Promises() As %String [ Language = python ]
 {
 import json, floorloop.promise as P
 return json.dumps(P.refresh())
+}
+
+ClassMethod Cover() As %String [ Language = python ]
+{
+import json, floorloop.cover as C
+return json.dumps(C.refresh(), default=str)
 }
 
 ClassMethod Late() As %String [ Language = python ]

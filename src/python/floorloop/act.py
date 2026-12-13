@@ -37,7 +37,9 @@ def apply(uid, pick):
             return ""
         pick = pick or ""
         out = None
-        if i["triggerObjectId"] == "FloorLoopSuppliersToCall" and ": Order from " in pick:
+        if i["triggerObjectId"] == "FloorLoopPartsToOrder" and pick[:2] in ("A:", "B:"):
+            out = _po_part(i["impactedObjectId"], christmas_only=pick.startswith("B:"))
+        elif i["triggerObjectId"] == "FloorLoopSuppliersToCall" and ": Order from " in pick:
             out = _po(i["impactedObjectId"])
         elif i["triggerObjectId"] == "FloorLoopLotsToPull" and pick[:2] in ("A:", "B:"):
             # SCO analyses a line on its first Issue: the pick holds every lot of the line (its item), or with B only the expired ones
@@ -46,6 +48,8 @@ def apply(uid, pick):
             return ""
         s = json.dumps(out)
         _g().set(["acted", uid], s)
+        if i["triggerObjectId"] == "FloorLoopPartsToOrder":
+            _recover()
         return s
     except Exception as e:
         _g().set(["actErr", uid], repr(e)[:500])
@@ -73,7 +77,7 @@ def _po(sid):
     value = round(sum(money.value(p, q) for p, q in gap.items()), 2)
     db.run("INSERT INTO SC_Data.PurchaseOrder (uid, supplierId, orderStatus, orderPlacedDate, shipToLocationId, orderValue, orderCurrency, "
            "requestedDeliveryDate, sourceOrderId, dataSource) VALUES (?, ?, 'Open', ?, ?, ?, 'USD', ?, ?, ?)",
-           po, o["backupId"], now, config.WAREHOUSE, value, here.strftime("%Y-%m-%d 00:00:00"), "FL-" + po[:8].upper(), DATA_SOURCE)
+           po, o["backupId"], config.AS_OF.strftime("%Y-%m-%d %H:%M:%S"), config.WAREHOUSE, value, here.strftime("%Y-%m-%d 00:00:00"), "FL-" + po[:8].upper(), DATA_SOURCE)
     lines = []
     for k, (p, q) in enumerate(sorted(gap.items())):
         v = round(money.value(p, q), 2)
@@ -85,6 +89,38 @@ def _po(sid):
     return {"kind": "po", "message": "Purchase order FL-%s raised in SCO to %s: %s, %s, due %s." % (po[:8].upper(), o["backupName"], what, money.usd(value), suppliers._day(here)),
             "po": po, "number": "FL-" + po[:8].upper(), "supplierId": o["backupId"], "supplier": o["backupName"],
             "lines": lines, "value": value, "due": here.strftime("%Y-%m-%d"), "dueText": suppliers._day(here), "at": now}
+
+
+def _po_part(part, christmas_only=False):
+    """The order for a part the plan runs short of: one purchase order to the fastest supplier, one line per weekly
+    delivery (each line's requested delivery date is its week), at CrunchCo's own purchase price. Dated on the data's
+    'today' (Fri 11 Dec), like everything else Floor Loop computes."""
+    r = db.q("SELECT name, supplierId, supplierName, facts FROM FloorLoop_Data.PartOrder WHERE part = ?", part)
+    if not r:
+        return None
+    f = json.loads(r[0]["facts"] or "{}")
+    dl = [(d, int(q)) for d, q in f.get("deliveries") or [] if q > 0 and (not christmas_only or d <= "2026-12-27")]
+    if not dl:
+        return None
+    po = str(uuid.uuid4())
+    placed = config.AS_OF.strftime("%Y-%m-%d %H:%M:%S")
+    total = sum(q for _, q in dl)
+    value = round(money.value(part, total), 2)
+    db.run("INSERT INTO SC_Data.PurchaseOrder (uid, supplierId, orderStatus, orderPlacedDate, shipToLocationId, orderValue, orderCurrency, "
+           "requestedDeliveryDate, sourceOrderId, dataSource) VALUES (?, ?, 'Open', ?, ?, ?, 'USD', ?, ?, ?)",
+           po, r[0]["supplierId"], placed, config.WAREHOUSE, value, dl[0][0] + " 00:00:00", "FL-" + po[:8].upper(), DATA_SOURCE)
+    lines = []
+    for k, (d, q) in enumerate(dl):
+        v = round(money.value(part, q), 2)
+        db.run("INSERT INTO SC_Data.PurchaseOrderLine (uid, purchaseOrderId, lineNumber, productId, quantity, unitOfMeasure, status, value, valueCurrency, "
+               "requestedDeliveryDate, shipToLocationId) VALUES (?, ?, ?, ?, ?, 'Each', 'Active', ?, 'USD', ?, ?)",
+               "%s-%d" % (po, 10 * (k + 1)), po, str(10 * (k + 1)), part, q, v, d + " 00:00:00", config.WAREHOUSE)
+        lines.append({"product": part, "name": r[0]["name"], "qty": q, "value": v, "due": d})
+    day = lambda s: suppliers._day(dt.datetime.strptime(s, "%Y-%m-%d"))
+    return {"kind": "po", "message": "Purchase order FL-%s raised in SCO to %s: %s %s in %d weekly deliveries (%s to %s), %s." % (
+                po[:8].upper(), r[0]["supplierName"], "{:,}".format(total), r[0]["name"], len(dl), day(dl[0][0]), day(dl[-1][0]), money.usd(value)),
+            "po": po, "number": "FL-" + po[:8].upper(), "supplierId": r[0]["supplierId"], "supplier": r[0]["supplierName"],
+            "lines": lines, "value": value, "due": dl[0][0], "dueText": day(dl[0][0]), "at": _now()}
 
 
 def _hold(invs, expired_only=False):
@@ -121,7 +157,18 @@ def undo(uids):
         except Exception as e:
             _g().set(["actErr", uid], "undo: " + repr(e)[:480])
         _g().kill(["acted", uid])
+    if n:
+        _recover()
     return n
+
+
+def _recover():
+    """The part-order lines show the plan before and after the floor's order: replay it now that SCO's data changed."""
+    try:
+        from . import cover
+        cover.refresh()
+    except Exception as e:
+        _g().set(["actErr", "cover"], repr(e)[:500])
 
 
 def undo_all():

@@ -557,10 +557,11 @@ ClassMethod Act(kind As %String, objs As %DynamicArray, by As %String, label As 
 {
 	set now = $zdatetime($ztimestamp, 3), it = objs.%GetIterator()
 	// what the floor did: the line's own action, or the other SCO option it chose (label)
-	set act = $extract($select(label'="":label, 1:$case(kind, "truck":"kept wrapped", "supplier":"called", "damp":"doors shut", "late":"shipped and confirmed", "store":"store called", :"pulled")), 1, 40)
+	set act = $extract($select(label'="":label, 1:$case(kind, "order":"ordered", "truck":"kept wrapped", "supplier":"called", "damp":"doors shut", "late":"shipped and confirmed", "store":"store called", :"pulled")), 1, 40)
 	set sql = $case(kind,
 		"truck": "UPDATE FloorLoop_Data.Truck SET action = ?, actionAt = ?, actionBy = ? WHERE shipment = ?",
 		"supplier": "UPDATE FloorLoop_Data.SupplierCall SET action = ?, actionAt = ?, actionBy = ? WHERE supplierId = ?",
+		"order": "UPDATE FloorLoop_Data.PartOrder SET action = ?, actionAt = ?, actionBy = ? WHERE part = ?",
 		"damp": "UPDATE FloorLoop_Data.Damp SET action = ?, actionAt = ?, actionBy = ? WHERE site = ?",
 		"late": "UPDATE FloorLoop_Data.LateShip SET action = ?, actionAt = ?, actionBy = ? WHERE site = ?",
 		"store": "UPDATE FloorLoop_Data.Promise SET action = ?, actionAt = ?, actionBy = ? WHERE salesOrder = ?",
@@ -573,6 +574,7 @@ ClassMethod Act(kind As %String, objs As %DynamicArray, by As %String, label As 
 	quit $case(kind,
 		"truck": {"note":"will keep the load wrapped on arrival", "cube":"FloorLoopTruck"},
 		"supplier": {"note":"supplier called about the late trucks", "cube":"FloorLoopSupplierCall"},
+		"order": {"note":"order placed for the part the plan runs short of", "cube":"FloorLoopPartOrder"},
 		"damp": {"note":"dock doors kept shut and stock moved away from them", "cube":"FloorLoopSite"},
 		"late": {"note":"late orders picked first and deliveries confirmed with the carriers", "cube":"FloorLoopSite"},
 		"store": {"note":"store called about the delivery date", "cube":"FloorLoopPromise"},
@@ -591,13 +593,14 @@ ClassMethod Fingerprint(analyses As %Boolean = 1) As %String
 		set m = m_"|"_a_"/"_am
 	}
 	// the hourly run rewrites the planner's tables; a rerun on the same data leaves the same sums, so the caches hold
-	set (s1, s2, s3, s4, s5) = ""
+	set (s1, s2, s3, s4, s5, s6) = ""
+	&sql(SELECT COUNT(*)||'/'||SUM(lost)||'/'||MIN(stopDate) INTO :s6 FROM FloorLoop_Data.PartOrder)
 	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(atStake),2) INTO :s1 FROM FloorLoop_Data.SupplierCall)
 	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(odds),3) INTO :s2 FROM FloorLoop_Data.Promise)
 	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(atStake),2)||'/'||SUM(hours) INTO :s3 FROM FloorLoop_Data.Damp)
 	&sql(SELECT COUNT(*)||'/'||ROUND(SUM(wrapHours),2)||'/'||ROUND(SUM(margin),2) INTO :s4 FROM FloorLoop_Data.Truck)
 	&sql(SELECT COUNT(*)||'/'||SUM(fromStock)||'/'||SUM(confirm)||'/'||ROUND(SUM(atStake),2) INTO :s5 FROM FloorLoop_Data.LateShip)
-	quit c_"|"_m_"|"_s1_"|"_s2_"|"_s3_"|"_s4_"|"_s5_"|"_##class(FloorLoop.Util).AsOf()_"|"_$get(^FloorLoop("weatherSource"))
+	quit c_"|"_m_"|"_s1_"|"_s2_"|"_s3_"|"_s4_"|"_s5_"|"_s6_"|"_##class(FloorLoop.Util).AsOf()_"|"_$get(^FloorLoop("weatherSource"))
 }
 
 /// GET /dashboard : the SCO Business KPI values the web app shows (read through SCO's own KPI API class)
@@ -624,7 +627,7 @@ ClassMethod DashboardJSON(fresh As %Boolean = 0) As %String
 		if (fp = $get(^FloorLoop("dashCache", "fp"))) && (last '= "") { set json = last }
 		else {
 			set out = {}, prev = $select(last'="":{}.%FromJSON(last), 1:{})
-			for name = "FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopLateToShip","FloorLoopRevenue" {
+			for name = "FloorLoopPartsToOrder","FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopLateToShip","FloorLoopRevenue" {
 				set exp = $case(name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"")
 				set v = ..KpiValue(name, exp)
 				// SCO's KPI API now and then fails on a read (an <INVALID OREF> inside SCO): ask once more, else keep the last value

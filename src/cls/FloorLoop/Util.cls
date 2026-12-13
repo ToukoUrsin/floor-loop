@@ -126,6 +126,22 @@ ClassMethod SupplierCall(uid As %String) As %String
 	quit $select(c:"Call", 1:"Watch")
 }
 
+/// Part order state: Order (the plan runs short of it), Ordered (the floor picked an option), No.
+ClassMethod PartOrder(uid As %String) As %String
+{
+	&sql(SELECT orderNow, action INTO :c, :a FROM FloorLoop_Data.PartOrder WHERE part = :uid)
+	if SQLCODE quit "No"
+	if a'="" quit "Ordered"
+	quit $select(c:"Order", 1:"No")
+}
+
+ClassMethod PartOrderValue(uid As %String, field As %String) As %Double
+{
+	&sql(SELECT lost, basketValue INTO :n, :v FROM FloorLoop_Data.PartOrder WHERE part = :uid)
+	if SQLCODE quit 0
+	quit $select(field="lost":+n, 1:+v)
+}
+
 ClassMethod SupplierCallValue(uid As %String, field As %String) As %Double
 {
 	&sql(SELECT lateTrucks, atStake INTO :n, :v FROM FloorLoop_Data.SupplierCall WHERE supplierId = :uid)

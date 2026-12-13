@@ -1,5 +1,31 @@
 [
  {
+  "name": "FloorLoopPartsToOrder",
+  "label": "Parts to order",
+  "description": "Floor Loop: the plan runs short of a part (packed first-expiry-first); order before the last day it can land",
+  "type": "DeepSee",
+  "baseObject": "Product",
+  "status": "Active",
+  "watchingThreshold": 1,
+  "warningThreshold": 1,
+  "issueKpi": true,
+  "defaultIssueSeverity": 2,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopPartOrder",
+   "valueType": "raw",
+   "kpiConditions": [
+    "[Order].[H1].[Order].&[Order]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "product",
+     "label": "Product",
+     "cubeDimension": "[Product].[H1].[Product]"
+    }
+   ]
+  }
+ },
+ {
   "name": "FloorLoopSupplierLate",
   "label": "Late deliveries by supplier (%)",
   "description": "Share of delivered supply shipments that arrived after the committed date, per supplier (purchase order commitment).",

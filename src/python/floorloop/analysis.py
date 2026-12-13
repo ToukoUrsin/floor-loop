@@ -41,6 +41,8 @@ def _opt(n, name, description, recommended=0, cost=None, hours=None, data="", fe
 def _options(l):
     k, f, stake, st = l["kind"], l.get("facts") or {}, float(l.get("atStake") or 0), l.get("atStakeText") or ""
     do = l.get("do") or ""
+    if k == "order":
+        return _order(l, do)
     if k == "supplier":
         out = _supplier(l, do)
         if out:
@@ -138,6 +140,47 @@ def _supplier(l, do):
             _opt("B", "Wait for the late trucks", "Do nothing until the trucks arrive (the last is due %s)." % day(last["eta"]), 0, round(risk, 2), hrs(last["eta"]),
                  "%s expected loss. %s: %d%% of its %d deliveries came late; %s of cargo is on these trucks." % (
                      money.usd(risk), o["supplierName"], round(100 * (o["lateShare"] or 0)), o["deliveries"], money.usd(o["lateValue"])))]
+
+
+def _order(l, do):
+    """A part the plan runs short of: A orders the whole gap to 31 Jan in weekly deliveries, B only what Christmas
+    needs (deliveries up to 27 Dec), C waits. Costs at CrunchCo's own purchase price; C's cost is the baskets not built."""
+    from . import money
+    f = l.get("facts") or {}
+    name, sup, lands = f.get("name", "the part"), f.get("supplierName", "the fastest supplier"), f.get("lands")
+    dl = f.get("deliveries") or []
+    n = lambda x: "{:,}".format(int(x))
+    unit = (float(f.get("cost") or 0) / float(f.get("qty") or 1)) if f.get("qty") else 0
+    out = [_opt("A", "Order %s from %s" % (n(f.get("qty", 0)), sup.split(" ")[0] + (" " + sup.split(" ")[1] if len(sup.split(" ")) > 1 else "")),
+                "%s %s from %s in %d weekly deliveries, the first landing %s: every basket in the plan can be built to 31 Jan." % (
+                    n(f.get("qty", 0)), name, sup, len(dl), _d(lands)), 1, round(float(f.get("cost") or 0), 2),
+                _hours(lands), "%s at CrunchCo's own purchase price. %s's orders reached the dock within %s days 9 times in 10 (%s deliveries)." % (
+                    money.usd(f.get("cost")), sup, f.get("lead"), n(f.get("leadN", 0))))]
+    xq = sum(q for d, q in dl if d <= "2026-12-27")
+    if xq and xq < int(f.get("qty") or 0):
+        out.append(_opt("B", "Order Christmas only (%s)" % n(xq), "%s %s for the deliveries up to 27 Dec; decide on January later." % (n(xq), name),
+                        0, round(unit * xq, 2), _hours(lands), "Covers the baskets until 27 Dec; January stays short until another order."))
+    out.append(_opt("BC"[len(out) - 1], "Wait", "Order nothing now.", 0, round(float(f.get("basketValue") or 0), 2), None,
+                    "%s not built (%s at store prices): %s." % (n(sum((f.get("baskets") or {}).values())) + " baskets", money.usd(f.get("basketValue")),
+                                                               "; ".join("%s %s" % (n(q), k) for k, q in (f.get("baskets") or {}).items()))))
+    return out
+
+
+def _d(s):
+    import datetime as dt
+    try:
+        return dt.datetime.strptime(str(s)[:10], "%Y-%m-%d").strftime("%a %d %b").replace(" 0", " ")
+    except Exception:
+        return str(s or "")
+
+
+def _hours(s):
+    import datetime as dt
+    try:
+        from . import suppliers
+        return max(0.0, round((dt.datetime.strptime(str(s)[:10], "%Y-%m-%d") - suppliers.asof()).total_seconds() / 3600, 1))
+    except Exception:
+        return None
 
 
 def _plural(n, w):
