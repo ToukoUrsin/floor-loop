@@ -172,8 +172,8 @@ def _bump():
 def _recover():
     """The part-order lines show the plan before and after the floor's order: replay it now that SCO's data changed."""
     try:
-        from . import cover
-        cover.refresh(mc=False)
+        # through Setup.Cover: the rewrite of FloorLoop_Data.PartOrder happens inside the cube/KPI lock
+        iris.cls("FloorLoop.Setup").Cover(0)
     except Exception as e:
         _g().set(["actErr", "cover"], repr(e)[:500])
 

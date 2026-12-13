@@ -223,8 +223,18 @@ import json, floorloop.promise as P
 return json.dumps(P.refresh())
 }
 
-/// mc=0 after a Done or Undo: skips the 200-run delay replay and keeps its last odds (same order, same supplier)
-ClassMethod Cover(mc As %Boolean = 1) As %String [ Language = python ]
+/// mc=0 after a Done or Undo: skips the 200-run delay replay and keeps its last odds (same order, same supplier).
+/// Inside the cube/KPI lock: the table is rewritten, and a cube build or KPI rerun must never read it half-written.
+ClassMethod Cover(mc As %Boolean = 1) As %String
+{
+	lock +^FloorLoop("cubeKpi"):120
+	set ok = $test
+	try { set r = ..CoverPy(mc) } catch e { lock:ok -^FloorLoop("cubeKpi")  throw e }
+	lock:ok -^FloorLoop("cubeKpi")
+	quit r
+}
+
+ClassMethod CoverPy(mc As %Boolean = 1) As %String [ Language = python ]
 {
 import json, floorloop.cover as C
 return json.dumps(C.refresh(mc=bool(int(mc or 0))), default=str)
