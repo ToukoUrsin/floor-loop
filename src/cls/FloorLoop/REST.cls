@@ -205,6 +205,12 @@ ClassMethod PatchActed(uid As %String, act As %String)
 					while j.%GetNext(.k, .u) { if u = uid { set ok = 1  quit } }
 					continue:'ok
 					set l.acted = [({}.%FromJSON(act))]
+					// a part order: the replay with the floor's order (FloorLoop.cover ran in Act, before this patch)
+					if (l.kind = "order") && $isobject(l.objects) {
+						set part = l.objects.%Get(0), f = "", s = ""
+						&sql(SELECT facts, series INTO :f, :s FROM FloorLoop_Data.PartOrder WHERE part = :part)
+						if 'SQLCODE && (f '= "") { try { set fo = {}.%FromJSON(f)  set:s'="" fo.series = {}.%FromJSON(s)  set l.facts = fo } catch { } }
+					}
 					quit
 				}
 				set:ok ^FloorLoop("linesCache", host) = $listbuild($listget(c, 1), all.%ToJSON())
