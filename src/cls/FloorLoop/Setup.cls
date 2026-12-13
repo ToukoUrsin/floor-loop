@@ -92,6 +92,7 @@ ClassMethod Reset() As %String
 	&sql(UPDATE FloorLoop_Data.PartOrder SET action = NULL, actionAt = NULL, actionBy = NULL)
 	&sql(DELETE FROM FloorLoop_Data.LotAction)
 	&sql(DELETE FROM FloorLoop_Data.Scan)
+	kill ^FloorLoop("doneKey")
 	// SCO's option tasks for the Issues about to go: cancelled, so their analysis processes end without closing anything
 	set role = ##class(FloorLoop.Interop.LineAnalysis).#ROLE
 	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID FROM EnsLib_Workflow.TaskResponse WHERE %RoleName = ? AND TaskStatus_IsComplete = 0", role)
@@ -120,6 +121,7 @@ ClassMethod Reopen(m As %Integer = 10) As %String
 	while it.%GetNext(.k, .cube) { do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) }
 	set res.issues = {}.%FromJSON(..RaiseIssues())
 	do ##class(FloorLoop.Interop.Tasks).OpenAll()
+	kill ^FloorLoop("doneKey")
 	quit res.%ToJSON()
 }
 

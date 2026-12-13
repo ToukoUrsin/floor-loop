@@ -43,7 +43,8 @@ async function line(key, g) {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Closing\u2026"; const typed = document.getElementById("note").value.trim(), who = document.getElementById("who").value.trim(); try { localStorage.setItem("fl-who", who); } catch {}
     try {
       const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "phone", note: typed, who, option: pickedOpt(main)})});
-      const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+      const j = await r.json(); if (r.status === 409) { b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = j.message; return; }
+      if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
       b.textContent = "Done \u2713"; document.getElementById("after").innerHTML = `${esc(`Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} with the note: ${[j.note, typed].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`)} <button class="btn ghost" id="undo">Undo</button>`; document.getElementById("note").disabled = true; main.querySelectorAll(".opts input").forEach(i => { i.disabled = true; }); undoBtn(key, g);
     } catch (err) {

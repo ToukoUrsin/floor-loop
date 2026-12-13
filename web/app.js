@@ -233,11 +233,11 @@ function planCard(l) {
   const xmas = Math.round((Date.parse("2026-12-25T12:00:00Z") - d0) / 864e5);
   const lab = [0, xmas, ...ticks.slice(1)].filter((v, i, a) => v >= 0 && v < n && a.indexOf(v) === i && (v === 0 || Math.abs(v - stopI) > 4 || after)).map(i => `<text x="${L + i * bw}" y="${H - 5}" class="ax">${esc(dm(day(i)))}</text>`).join("");
   const stopM = !after && stopI >= 0 && stopI < n ? `<line x1="${L + stopI * bw}" x2="${L + stopI * bw}" y1="${T - 6}" y2="${H - B}" class="stopm"/><text x="${L + stopI * bw - 4}" y="${H - 5}" class="ax stopl" text-anchor="end">stops ${esc(dm(day(stopI)))}</text>` : "";
-  const lostN = lost.reduce((a, b) => a + b, 0);
+  const lostN = after && f.lostAfter != null ? f.lostAfter : lost.reduce((a, b) => a + b, 0);
   const sum = [["need until 31 Jan", f.need], ["can ship now", f.usable], ["on trucks", f.trucks], ["on open orders", f.onPO]];
   return `<div class="plan${after ? " after" : ""}${after && !lost.some(v => v > 0) ? " full" : ""}">
     <div class="psum">${sum.map(([k, v]) => `<span><b>${fmtN(v || 0)}</b>${esc(k)}</span>`).join("")}<span class="pshort"><b>${fmtN(after ? lostN : (f.lost || 0))}</b>short</span></div>
-    <p class="pnote">${after ? (lostN > 0 ? `With ${esc(po.number)} in SCO, the plan is still ${fmtN(lostN)} short from ${esc(fmtD(day(lost.findIndex(v => v > 0)).toISOString()))}: order the rest before then.` : `With ${esc(po.number)} in SCO, the plan can build every basket to 31 Jan.`) : `${fmtN(f.onHand || 0)} on the shelf, but ${fmtN(f.expired || 0)} expired and ${fmtN(f.inWindow || 0)} expire inside the 21-day window. Red: baskets the plan can't build, day by day.`}</p>
+    <p class="pnote">${after ? (lostN > 0 ? `With ${esc(po.number)} in SCO, ${esc(f.name || "this part")} is still ${fmtN(lostN)} short from ${esc(fmtD(day(lost.findIndex(v => v > 0)).toISOString()))}: order the rest before then.` : `With ${esc(po.number)} in SCO, nothing waits for ${esc(f.name || "this part")} to 31 Jan, if the deliveries land on the dates asked.`) : `${fmtN(f.onHand || 0)} on the shelf, but ${fmtN(f.expired || 0)} expired and ${fmtN(f.inWindow || 0)} expire inside the 21-day window. Red: baskets the plan can't build, day by day.`}</p>
     <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(f.name)}: units short per day, ${after ? "after the order: none" : "from " + fmtD(f.stop)}">${bars}${stopM}${lab}</svg></div>`;
 }
 function renderMoment() {

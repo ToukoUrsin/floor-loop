@@ -381,6 +381,7 @@ ClassMethod Done(key As %String) As %Status
 	set r = ..CloseLine(key, by, who, note, ..Host(), option)
 	set:r.http=404 %response.Status = "404 Not Found"
 	set:r.http=400 %response.Status = "400 Bad Request"
+	set:r.http=409 %response.Status = "409 Conflict"
 	write r.body.%ToJSON()
 	quit $$$OK
 }
@@ -390,10 +391,10 @@ ClassMethod Undo(key As %String) As %Status
 {
 	// one Done or Undo per line at a time: a second tap waits for the first and then finds the line open
 	set lk = $zconvert(key, "U")
-	lock +^FloorLoop("closing", lk):20
-	set ok = $test
-	try { set sc = ..Undo1(key) } catch e { lock:ok -^FloorLoop("closing", lk)  throw e }
-	lock:ok -^FloorLoop("closing", lk)
+	lock +^FloorLoop("closing", lk):8
+	if '$test { set %response.Status = "409 Conflict"  write {"key":(key), "busy":true, "message":"Someone is changing this line right now. Look again in a few seconds; nothing was undone by this tap."}.%ToJSON()  quit $$$OK }
+	try { set sc = ..Undo1(key)  kill ^FloorLoop("doneKey", lk) } catch e { lock -^FloorLoop("closing", lk)  throw e }
+	lock -^FloorLoop("closing", lk)
 	quit sc
 }
 
@@ -461,10 +462,18 @@ ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note A
 {
 	// one Done per line at a time: a second tap (or a second visitor) waits for the first, then reads the line as done
 	set lk = $zconvert(key, "U"), task = ""
-	lock +^FloorLoop("closing", lk):20
+	lock +^FloorLoop("closing", lk):8
 	set ok = $test
-	try { set r = ..CloseLine1(key, by, who, note, host, option, .task) } catch e { lock:ok -^FloorLoop("closing", lk)  throw e }
-	lock:ok -^FloorLoop("closing", lk)
+	// the first tap is still closing it: never a second close (the first one's answer says what happened)
+	if 'ok {
+		if $data(^FloorLoop("doneKey", lk)) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
+		quit {"http":409, "body":{"key":(key), "busy":true, "message":"Someone is closing this line right now. Look again in a few seconds; nothing was changed by this tap."}}
+	}
+	// done a moment ago (the cached list may not show it yet): the same answer as a done line
+	if $data(^FloorLoop("doneKey", lk)) { lock -^FloorLoop("closing", lk)  quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}} }
+	try { set r = ..CloseLine1(key, by, who, note, host, option, .task) } catch e { lock -^FloorLoop("closing", lk)  throw e }
+	if (r.http = 200) && (+r.body.closed > 0) { set ^FloorLoop("doneKey", lk) = $zdatetime($ztimestamp, 3) }
+	lock -^FloorLoop("closing", lk)
 	// the line's task in SCO's Workflow inbox is done too (its business process then finds the Issues closed)
 	if task '= "" { try { do ##class(FloorLoop.Interop.Tasks).Complete($list(task, 1), $list(task, 2)) } catch {} }
 	quit r
