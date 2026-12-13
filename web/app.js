@@ -220,6 +220,13 @@ async function traceFor(key) {
 // a purchase order's lines, by item (an order in weekly deliveries has one line per week)
 function poWhat(x) { const m = new Map(); (x.lines || []).forEach(y => m.set(y.name, (m.get(y.name) || 0) + y.qty)); return [...m].map(([n, q]) => `${fmtN(q)} ${n}`).join(" and "); }
 // a part the plan runs short of: the arithmetic, and the plan day by day (red: baskets not built), before and after the floor's order
+// the order's odds: option A's order (or the one placed, when it is that order) replayed with the supplier's own past delays
+function oddsLine(f, after, po) {
+  if (f.pOk == null) return "";
+  const q = after ? (po.lines || []).reduce((a, x) => a + (x.qty || 0), 0) : f.qty;
+  if (after && q !== f.qty) return "";
+  return `<p class="pnote podds">${after ? "This order" : `Option A's order (${fmtN(f.qty)})`}, replayed ${f.runs} times with ${esc(f.supplierName)}'s own past delivery delays: nothing short of ${esc(f.name)} in <b>${Math.round(100 * f.pOk)}%</b> of runs${f.expShortWithOrder ? `, ${fmtN(f.expShortWithOrder)} short on average` : ""}.</p>`;
+}
 function planCard(l) {
   const f = l.facts || {}, s = f.series || {}, po = (l.acted || []).find(x => x.kind === "po");
   const after = !!po && Array.isArray(s.lostAfter), lost = (after ? s.lostAfter : s.lost) || [];
@@ -237,9 +244,9 @@ function planCard(l) {
   const sum = [["need until 31 Jan", f.need], ["can ship now", f.usable], ["on trucks", f.trucks], ["on open orders", f.onPO]];
   return `<div class="plan${after ? " after" : ""}${after && !lost.some(v => v > 0) ? " full" : ""}">
     <div class="psum">${sum.map(([k, v]) => `<span><b>${fmtN(v || 0)}</b>${esc(k)}</span>`).join("")}<span class="pshort"><b>${fmtN(after ? lostN : (f.lost || 0))}</b>short</span></div>
-    ${f.pOk != null ? `<p class="pnote podds">Replayed ${f.runs} times with ${esc(f.supplierName)}'s own past delivery delays: nothing short of ${esc(f.name)} in <b>${Math.round(100 * f.pOk)}%</b> of runs${f.expShortWithOrder ? `, ${fmtN(f.expShortWithOrder)} short on average` : ""}.</p>` : ""}
     <p class="pnote">${after ? (lostN > 0 ? `With ${esc(po.number)} in SCO, ${esc(f.name || "this part")} is still ${fmtN(lostN)} short from ${esc(fmtD(day(lost.findIndex(v => v > 0)).toISOString()))}: order the rest before then.` : `With ${esc(po.number)} in SCO, nothing waits for ${esc(f.name || "this part")} to 31 Jan if the deliveries land on the dates asked.`) : `${fmtN(f.onHand || 0)} on the shelf, but ${fmtN(f.expired || 0)} expired and ${fmtN(f.inWindow || 0)} expire inside the 21-day window. Red: baskets the plan can't build, day by day.`}</p>
-    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(f.name)}: units short per day, ${after ? "after the order: none" : "from " + fmtD(f.stop)}">${bars}${stopM}${lab}</svg></div>`;
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(f.name)}: units short per day, ${after ? "after the order: none" : "from " + fmtD(f.stop)}">${bars}${stopM}${lab}</svg>
+    ${oddsLine(f, after, po)}</div>`;
 }
 function renderMoment() {
   const el = $("#moment"), l = heroLine(); if (!el || !l) return;
