@@ -107,6 +107,7 @@
     ]
   },
   "atStake": {
+    "order": 415882,
     "supplier": 37224,
     "store": 2954,
     "lot": 369162,
@@ -114,6 +115,12 @@
     "truck": 17333
   },
   "kpis": {
+    "FloorLoopPartsToOrder": [
+      {
+        "label": "kpi",
+        "value": 3
+      }
+    ],
     "FloorLoopSupplierLate": [
       {
         "label": "Cocoa Ridge Chocolatiers",
@@ -384,10 +391,213 @@
     "FloorLoopLotsToPull": 62,
     "FloorLoopPromisesAtRisk": 24
   },
-  "listLines": 37,
+  "listLines": 40,
+  "parts": [
+    {
+      "name": "Dark Chocolate Santas",
+      "stop": "2026-12-23",
+      "orderBy": "2026-12-15",
+      "lands": "2026-12-23",
+      "need": 19024,
+      "onHand": 970,
+      "usable": 380,
+      "expired": 350,
+      "inWindow": 240,
+      "trucks": 1898,
+      "onPO": 5372,
+      "lost": 11374,
+      "qty": 11420,
+      "cost": 37115.0,
+      "basketValue": 182304.47,
+      "baskets": {
+        "Office Party Sharing Tray": 1806,
+        "Chocolate Deluxe Basket": 1384
+      },
+      "supplierName": "Cocoa Ridge Chocolatiers",
+      "lead": 8,
+      "leadN": 276,
+      "xmasQty": 930,
+      "life": 49,
+      "key": "B-PART008",
+      "title": "Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec",
+      "deliveries": [
+        [
+          "2026-12-23",
+          930
+        ],
+        [
+          "2026-12-28",
+          1660
+        ],
+        [
+          "2027-01-04",
+          1940
+        ],
+        [
+          "2027-01-11",
+          2220
+        ],
+        [
+          "2027-01-18",
+          1810
+        ],
+        [
+          "2027-01-25",
+          2860
+        ]
+      ],
+      "lostAfterOrder": 11374
+    },
+    {
+      "name": "Gingerbread Cookies (10 ct)",
+      "stop": "2027-01-02",
+      "orderBy": "2026-12-25",
+      "lands": "2027-01-02",
+      "need": 11823,
+      "onHand": 713,
+      "usable": 233,
+      "expired": 320,
+      "inWindow": 160,
+      "trucks": 2541,
+      "onPO": 3809,
+      "lost": 5240,
+      "qty": 5260,
+      "cost": 23670.0,
+      "basketValue": 125972.97,
+      "baskets": {
+        "Office Party Sharing Tray": 1312,
+        "Classic Holiday Cookie Basket": 972,
+        "Gingerbread House Kit Basket": 333
+      },
+      "supplierName": "Cocoa Ridge Chocolatiers",
+      "lead": 8,
+      "leadN": 276,
+      "xmasQty": 0,
+      "life": 47,
+      "key": "B-PART004",
+      "title": "Order Gingerbread Cookies (10 ct) by Fri 25 Dec: Office Party Sharing Trays stop Sat 2 Jan",
+      "deliveries": [
+        [
+          "2027-01-02",
+          360
+        ],
+        [
+          "2027-01-04",
+          1090
+        ],
+        [
+          "2027-01-11",
+          1350
+        ],
+        [
+          "2027-01-18",
+          1250
+        ],
+        [
+          "2027-01-25",
+          1210
+        ]
+      ],
+      "lostAfterOrder": 5240
+    },
+    {
+      "name": "Butter Sugar Cookies (12 ct)",
+      "stop": "2027-01-11",
+      "orderBy": "2027-01-03",
+      "lands": "2027-01-11",
+      "need": 13496,
+      "onHand": 28294,
+      "usable": 9400,
+      "expired": 0,
+      "inWindow": 18894,
+      "trucks": 5816,
+      "onPO": 3914,
+      "lost": 5132,
+      "qty": 5140,
+      "cost": 21845.0,
+      "basketValue": 107604.99,
+      "baskets": {
+        "Office Party Sharing Tray": 1045,
+        "Classic Holiday Cookie Basket": 926,
+        "Winter Wonderland Grand Basket": 146
+      },
+      "supplierName": "Cocoa Ridge Chocolatiers",
+      "lead": 8,
+      "leadN": 276,
+      "xmasQty": 0,
+      "life": 39,
+      "key": "B-PART003",
+      "title": "Order Butter Sugar Cookies (12 ct) by Sun 3 Jan: Office Party Sharing Trays stop Mon 11 Jan",
+      "deliveries": [
+        [
+          "2027-01-11",
+          1570
+        ],
+        [
+          "2027-01-18",
+          1660
+        ],
+        [
+          "2027-01-25",
+          1910
+        ]
+      ],
+      "lostAfterOrder": 5132
+    }
+  ],
   "flagship": {
-    "key": "C-SUP-0002",
+    "key": "B-PART008",
     "n": 1,
+    "title": "Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec",
+    "part": "Dark Chocolate Santas",
+    "need": 19024,
+    "onHand": 970,
+    "canShip": 380,
+    "expired": 350,
+    "inWindow": 240,
+    "onTrucks": 1898,
+    "onOrder": 5372,
+    "short": 11374,
+    "stop": "2026-12-23",
+    "orderBy": "2026-12-15",
+    "orderQty": 11420,
+    "orderUSD": 37115,
+    "weeklyDeliveries": 6,
+    "firstDelivery": "2026-12-23",
+    "supplier": "Cocoa Ridge Chocolatiers",
+    "leadDaysP90": 8,
+    "leadDeliveries": 276,
+    "basketsNotBuilt": 3190,
+    "baskets": {
+      "Office Party Sharing Tray": 1806,
+      "Chocolate Deluxe Basket": 1384
+    },
+    "basketsUSD": 182304,
+    "christmasOnlyQty": 930,
+    "options": [
+      {
+        "n": "A",
+        "name": "Order 11,420 from Cocoa Ridge",
+        "cost": 37115.0,
+        "usd": 37115
+      },
+      {
+        "n": "B",
+        "name": "Order Christmas only (930)",
+        "cost": 3022.5,
+        "usd": 3022
+      },
+      {
+        "n": "C",
+        "name": "Wait",
+        "cost": 182304.47,
+        "usd": 182304
+      }
+    ]
+  },
+  "supplierLine": {
+    "key": "C-SUP-0002",
+    "n": 4,
     "title": "Call Golden Oven Bakery: 3 trucks late",
     "atStake": 13104.36,
     "canShip": 70,

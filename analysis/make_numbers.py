@@ -48,12 +48,29 @@ numbers = {
                   "lines": [{"title": l["title"], "atStake": l["atStake"]} for l in lines if l["kind"] == "supplier"]},
     "damp": dict(st["dampSpell"] or {}, weatherSource=st["weatherSource"],
                  lines=[{"title": l["title"], "atStake": l["atStake"]} for l in lines if l["kind"] == "damp"]),
-    "atStake": {k: round(sum(l["atStake"] or 0 for l in lines if l["kind"] == k)) for k in ("supplier", "store", "lot", "damp", "truck")},
+    "atStake": {k: round(sum(l["atStake"] or 0 for l in lines if l["kind"] == k)) for k in ("order", "supplier", "store", "lot", "damp", "truck")},
     "kpis": {k: v["values"] for k, v in dash.items() if isinstance(v, dict) and "values" in v},
     "issuesOpen": st["openIssues"],
     "listLines": len(lines),
 }
-# the first screen's line (the first supplier line whose options include an order to the backup): the numbers the film says
+# the first screen's line: the first part the plan runs short of (FloorLoop.cover), with the numbers the film says
+ol = [l for l in lines if l["kind"] == "order"]
+keep = ("name", "stop", "orderBy", "lands", "need", "onHand", "usable", "expired", "inWindow", "trucks", "onPO", "lost", "qty", "cost",
+        "basketValue", "baskets", "supplierName", "lead", "leadN", "xmasQty", "life")
+numbers["parts"] = [dict({k: l["facts"].get(k) for k in keep}, key=l["key"], title=l["title"],
+                         deliveries=l["facts"].get("deliveries"), lostAfterOrder=l["facts"].get("lostAfter")) for l in ol]
+if ol:
+    f0 = ol[0]["facts"]
+    numbers["flagship"] = {"key": ol[0]["key"], "n": ol[0]["n"], "title": ol[0]["title"], "part": f0.get("name"),
+                           "need": f0["need"], "onHand": f0["onHand"], "canShip": f0["usable"], "expired": f0["expired"], "inWindow": f0["inWindow"],
+                           "onTrucks": f0["trucks"], "onOrder": f0["onPO"], "short": f0["lost"], "stop": f0["stop"], "orderBy": f0["orderBy"],
+                           "orderQty": f0["qty"], "orderUSD": round(f0["cost"]), "weeklyDeliveries": len(f0.get("deliveries") or []),
+                           "firstDelivery": (f0.get("deliveries") or [[None]])[0][0], "supplier": f0["supplierName"], "leadDaysP90": f0["lead"],
+                           "leadDeliveries": f0["leadN"], "basketsNotBuilt": sum((f0.get("baskets") or {}).values()), "baskets": f0.get("baskets"),
+                           "basketsUSD": round(f0["basketValue"]), "christmasOnlyQty": f0.get("xmasQty"),
+                           "options": [{"n": o["n"], "name": o["name"], "cost": round(o["cost"], 2), "usd": round(o["cost"])}
+                                       for o in ((ol[0].get("analysis") or {}).get("options") or [])]}
+# the supplier line with an order to the backup (the first screen before 13 Dec)
 import re
 fl = next((l for l in lines if l["kind"] == "supplier" and any(o["name"].startswith("Order from") for o in ((l.get("analysis") or {}).get("options") or []))), None)
 if fl:
@@ -61,7 +78,7 @@ if fl:
     opts = fl["analysis"]["options"]
     ob = next(o for o in opts if o["name"].startswith("Order from"))
     q = re.search(r"for the (\d+) ", ob["description"])
-    numbers["flagship"] = {"key": fl["key"], "n": fl["n"], "title": fl["title"], "atStake": round(fl["atStake"], 2),
+    numbers["supplierLine"] = {"key": fl["key"], "n": fl["n"], "title": fl["title"], "atStake": round(fl["atStake"], 2),
                            "canShip": int(m.group(1)) if m else None, "need": int(m.group(2)) if m else None, "by": m.group(3) if m else None,
                            "orders": int(m.group(4)) if m else None, "ordersUSD": int(m.group(5).replace(",", "")) if m else None,
                            "onTruck": int(m.group(6)) if m else None, "backupQty": int(q.group(1)) if q else None,

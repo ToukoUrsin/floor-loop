@@ -3,7 +3,7 @@ const API = "/api/floorloop", main = document.getElementById("main");
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const fmtD = s => { const d = new Date(String(s).slice(0, 10) + "T12:00:00Z"); return isNaN(d) ? String(s ?? "") : d.toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", year: d.getUTCFullYear() !== 2026 ? "numeric" : undefined, timeZone: "UTC"}); };
 const fmtN = n => Number(n).toLocaleString("en-US");
-const KIND = {supplier: "Call supplier", store: "Call store", late: "Late orders", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
+const KIND = {order: "Order a part", supplier: "Call supplier", store: "Call store", late: "Late orders", lot: "Pull lots", damp: "Damp air", truck: "Truck"};
 async function get(p) { const c = new AbortController(), t = setTimeout(() => c.abort(), 5000); try { const r = await fetch(p, {signal: c.signal, cache: "no-store"}); if (r.status === 502 || r.status === 503 || r.status === 504) throw new Error(r.status); if (r.status >= 500) { let j = {}; try { j = await r.json(); } catch {} return {error: "server", message: "The server hit an error (" + (j.message || j.error || "HTTP " + r.status) + "). Reload to try again; if it keeps happening, use the list on the main page."}; } return await r.json(); } finally { clearTimeout(t); } }
 const savedWho = () => { try { return localStorage.getItem("fl-who") || ""; } catch { return ""; } };
 let gen = 0;   // each route gets a number; a slow answer for an older route never paints over a newer one
