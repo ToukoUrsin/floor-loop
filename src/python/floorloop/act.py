@@ -173,7 +173,7 @@ def _recover():
     """The part-order lines show the plan before and after the floor's order: replay it now that SCO's data changed."""
     try:
         from . import cover
-        cover.refresh()
+        cover.refresh(mc=False)
     except Exception as e:
         _g().set(["actErr", "cover"], repr(e)[:500])
 

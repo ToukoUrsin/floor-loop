@@ -132,7 +132,7 @@ def build(host=""):
             # shows a stored replay from before the order or from before the Undo
             from . import cover
             if replay is None:
-                replay = {x["part"]: x for x in cover.assess()}
+                replay = {x["part"]: x for x in cover.assess(mc=False)}
             fresh = replay.get(o["part"])
             if fresh:
                 f["ordered"], f["lostAfter"] = fresh["ordered"], fresh["lostAfter"]

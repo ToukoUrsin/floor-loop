@@ -154,8 +154,9 @@ def _order(l, do):
     out = [_opt("A", "Order %s from %s" % (n(f.get("qty", 0)), sup.split(" ")[0] + (" " + sup.split(" ")[1] if len(sup.split(" ")) > 1 else "")),
                 "%s %s from %s in %d weekly deliveries, the first due %s: the plan then has the %s it needs to 31 Jan, if they land on the dates asked." % (
                     n(f.get("qty", 0)), name, sup, len(dl), _d(dl[0][0] if dl else lands), name), 1, round(float(f.get("cost") or 0), 2),
-                _hours(dl[0][0] if dl else lands), "%s at CrunchCo's own purchase price. %s's orders reached the dock within %s days 9 times in 10 (%s deliveries)." % (
-                    money.usd(f.get("cost")), sup, f.get("lead"), n(f.get("leadN", 0))))]
+                _hours(dl[0][0] if dl else lands), "%s at CrunchCo's own purchase price. %s" % (money.usd(f.get("cost")),
+                    ("Replayed %d times with %s's own past delays: nothing short in %d%% of runs." % (f.get("runs"), sup, round(100 * f["pOk"]))) if f.get("pOk") is not None
+                    else "%s's orders reached the dock within %s days 9 times in 10 (%s deliveries)." % (sup, f.get("lead"), n(f.get("leadN", 0)))))]
     xq = sum(q for d, q in dl if d <= "2026-12-27")
     if xq and xq < int(f.get("qty") or 0):
         nxt = next((d for d, q in dl if d > "2026-12-27"), None)

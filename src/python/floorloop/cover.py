@@ -12,7 +12,7 @@ from CrunchCo's own past deliveries), and the order that closes the gap, in week
 21 days of life when it ships. Stored in FloorLoop_Data.PartOrder; the KPI FloorLoopPartsToOrder raises one SCO Issue
 per part to order. Purchase orders Floor Loop itself raised (dataSource 'Floor Loop') are left out of the line's
 numbers and counted in 'after', so the page can show the gap before and after the floor's order."""
-import collections, datetime as dt, json, math, iris
+import collections, datetime as dt, json, math, random, iris
 from . import config, db, money
 
 END = dt.date(2027, 1, 31)
@@ -133,7 +133,13 @@ def _load(today):
         mine = (r["dataSource"] or "") == DATA_SOURCE
         lots[r["productId"]].append({"src": "ours" if mine else "po", "q": rem, "exp": arr + dt.timedelta(days=life.get(r["productId"], 45)), "arr": arr})
         (ours if mine else onpo)[r["productId"]] += rem
-    return {"win": win, "names": names, "bom": bom, "parts": parts, "days": days, "order": order_need, "plan": plan_need,
+    # each supplier's past delivery delays: days from the requested to the actual arrival (negative = early)
+    slips = collections.defaultdict(list)
+    for r in db.q("SELECT supplierId, actualTimeOfArrival, requestedTimeOfArrival FROM SC_Data.SupplyShipment WHERE actualTimeOfArrival IS NOT NULL AND requestedTimeOfArrival IS NOT NULL"):
+        a, q = _ts(r["actualTimeOfArrival"]), _ts(r["requestedTimeOfArrival"])
+        if a and q:
+            slips[r["supplierId"]].append((a.date() - q.date()).days)
+    return {"win": win, "names": names, "bom": bom, "parts": parts, "days": days, "order": order_need, "plan": plan_need, "slips": slips,
             "byBasket": plan_by_basket, "lots": lots, "life": life, "trucks": trucks, "onpo": onpo, "ours": ours}
 
 
@@ -181,7 +187,29 @@ def _weeks(days, lost, start):
     return [(m, int(math.ceil(q / 10.0)) * 10) for m, q in w.items() if q >= 1]
 
 
-def assess(M=None):
+RUNS = 200
+
+
+def odds(M, part, sid, deliveries, today, runs=RUNS):
+    """The order replayed RUNS times, each delivery late (or early) by a delay drawn from the supplier's own past deliveries:
+    the share of runs with nothing short to 31 Jan, and the average units short."""
+    slips = M["slips"].get(sid) or [0]
+    life = M["life"].get(part, 45)
+    rnd = random.Random(7)
+    ok, short = 0, 0.0
+    for _ in range(runs):
+        extra = []
+        for d, q in deliveries:
+            arr = max(today + dt.timedelta(days=1), d + dt.timedelta(days=rnd.choice(slips)))
+            extra.append({"src": "new", "q": q, "arr": arr, "exp": arr + dt.timedelta(days=life)})
+        lost, _, _ = simulate(M, part, with_ours=False, extra=extra)
+        s = sum(lost)
+        ok += s < 1
+        short += s
+    return round(ok / runs, 3), round(short / runs)
+
+
+def assess(M=None, mc=True):
     today = asof()
     M = M or _load(today)
     lt = lead_times()
@@ -230,6 +258,8 @@ def assess(M=None):
         expired = sum(l["q"] for l in lots if l["src"] == "lot" and l["exp"] <= today)
         inwin = sum(l["q"] for l in lots if l["src"] == "lot" and today < l["exp"] <= cut)
         need = sum(M["order"][p]) + sum(M["plan"][p])
+        # the order replayed with the supplier's own past delays (how sure "nothing short" is)
+        mcr = odds(M, p, sid, deliveries, today) if mc else (None, None)
         # after the floor's order (purchase orders Floor Loop raised count)
         lost_after, _, usable_after = simulate(M, p, with_ours=True)
         out.append({"part": p, "name": M["names"].get(p, p), "stop": stop, "lost": round(total_lost), "early": early, "need": round(need),
@@ -242,6 +272,7 @@ def assess(M=None):
                     "xmasQty": sum(q for _, q in xmas), "xmasTo": xmas[-1][0] + dt.timedelta(days=6) if xmas else None,
                     "baskets": {M["names"].get(b, b): round(q) for b, q in baskets.most_common()}, "basketValue": round(value, 2),
                     "cost": round(money.value(p, qty), 2), "life": M["life"].get(p),
+                    "runs": RUNS if mc else None, "pOk": mcr[0], "expShortWithOrder": mcr[1],
                     "series": {"from": str(today), "usable": [round(x) for x in usable], "lost": [round(x) for x in lost],
                                "usableAfter": [round(x) for x in usable_after], "lostAfter": [round(x) for x in lost_after]}})
     out.sort(key=lambda o: (o["stop"], -o["basketValue"]))
@@ -281,10 +312,18 @@ def detail(o):
         _day(o["deliveries"][0][0] if o.get("deliveries") else o["lands"]))
 
 
-def refresh():
-    """Recompute FloorLoop_Data.PartOrder; keeps what the floor already did."""
-    out = assess()
-    keep = {r["part"]: r for r in db.q("SELECT part, action, actionAt, actionBy FROM FloorLoop_Data.PartOrder")}
+def refresh(mc=True):
+    """Recompute FloorLoop_Data.PartOrder; keeps what the floor already did. mc=False (after a Done) keeps the last delay replay's odds."""
+    out = assess(mc=mc)
+    keep = {r["part"]: r for r in db.q("SELECT part, action, actionAt, actionBy, facts FROM FloorLoop_Data.PartOrder")}
+    if not mc:
+        for o in out:
+            try:
+                old = json.loads((keep.get(o["part"]) or {}).get("facts") or "{}")
+            except Exception:
+                old = {}
+            if old.get("qty") == o["qty"] and old.get("supplierId") == o["supplierId"]:
+                o.update({k2: old.get(k2) for k2 in ("runs", "pOk", "expShortWithOrder")})
     db.run("DELETE FROM FloorLoop_Data.PartOrder")
     for o in out:
         k = keep.get(o["part"]) or {}
