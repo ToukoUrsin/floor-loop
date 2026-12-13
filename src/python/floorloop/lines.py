@@ -114,9 +114,9 @@ def build(host=""):
         f["series"] = _json.loads(o["series"] or "{}")
         l = _line("B-" + o["part"], "order", "today", o["title"], o["detail"], o["basketValue"], [i], [o["part"]], f,
                   "Order %s %s from %s now, in weekly deliveries; the first lands %s." % ("{:,}".format(int(o["qty"])), o["name"], o["supplierName"], _date(o["lands"])))
-        if any(a.get("kind") == "po" for a in l["acted"]):
-            # the floor's order is in SCO: replay this part with it now (about a second), so the line never shows a stored
-            # replay from before the order
+        if any(a.get("kind") == "po" for a in l["acted"]) or f.get("ordered"):
+            # the floor's order is in SCO, or was until an Undo: replay this part now (about a second), so the line never
+            # shows a stored replay from before the order or from before the Undo
             from . import cover
             fresh = next((x for x in cover.assess() if x["part"] == o["part"]), None)
             if fresh:

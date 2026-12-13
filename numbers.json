@@ -118,7 +118,7 @@
     "FloorLoopPartsToOrder": [
       {
         "label": "kpi",
-        "value": 3
+        "value": 2
       }
     ],
     "FloorLoopSupplierLate": [
@@ -405,6 +405,7 @@
       "inWindow": 240,
       "trucks": 1898,
       "onPO": 5372,
+      "naiveShort": null,
       "lost": 11374,
       "qty": 11420,
       "cost": 37115.0,
@@ -446,7 +447,7 @@
           2860
         ]
       ],
-      "lostAfterOrder": 11374
+      "lostAfterOrder": 0
     },
     {
       "name": "Gingerbread Cookies (10 ct)",
@@ -460,6 +461,7 @@
       "inWindow": 160,
       "trucks": 2541,
       "onPO": 3809,
+      "naiveShort": null,
       "lost": 5240,
       "qty": 5260,
       "cost": 23670.0,
@@ -512,6 +514,7 @@
       "inWindow": 18894,
       "trucks": 5816,
       "onPO": 3914,
+      "naiveShort": null,
       "lost": 5132,
       "qty": 5140,
       "cost": 21845.0,

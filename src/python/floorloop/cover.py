@@ -223,7 +223,9 @@ def assess(M=None):
         lost_after, _, usable_after = simulate(M, p, with_ours=True)
         out.append({"part": p, "name": M["names"].get(p, p), "stop": stop, "lost": round(total_lost), "early": early, "need": round(need),
                     "onHand": round(on_hand), "usable": round(on_hand - expired - inwin), "expired": round(expired), "inWindow": round(inwin),
-                    "trucks": round(M["trucks"][p]), "onPO": round(M["onpo"][p]), "ordered": round(M["ours"][p]), "lostAfter": round(sum(lost_after)),
+                    "trucks": round(M["trucks"][p]), "onPO": round(M["onpo"][p]),
+                    # the simple check: everything on hand, on trucks and on order against the need, shelf life ignored
+                    "naiveShort": round(max(0.0, need - on_hand - M["trucks"][p] - M["onpo"][p])), "ordered": round(M["ours"][p]), "lostAfter": round(sum(lost_after)),
                     "supplierId": sid, "supplierName": sup_names.get(sid, sid), "lead": lead, "leadN": n, "leadLate": round(late, 3),
                     "orderBy": order_by, "lands": lands, "late": order_by < today, "deliveries": deliveries, "qty": qty,
                     "xmasQty": sum(q for _, q in xmas), "xmasTo": xmas[-1][0] + dt.timedelta(days=6) if xmas else None,
@@ -232,6 +234,20 @@ def assess(M=None):
                     "series": {"from": str(today), "usable": [round(x) for x in usable], "lost": [round(x) for x in lost],
                                "usableAfter": [round(x) for x in usable_after], "lostAfter": [round(x) for x in lost_after]}})
     out.sort(key=lambda o: (o["stop"], -o["basketValue"]))
+    return out
+
+
+def naive_vs_replay():
+    """Per part: short by the simple count (on hand + trucks + open orders vs need, shelf life ignored) and by the replay."""
+    today = asof()
+    M = _load(today)
+    out = []
+    for p in M["parts"]:
+        lost, _, _ = simulate(M, p, with_ours=False)
+        on_hand = sum(l["q"] for l in M["lots"][p] if l["src"] == "lot")
+        need = sum(M["order"][p]) + sum(M["plan"][p])
+        out.append({"part": p, "name": M["names"].get(p, p), "need": round(need), "naiveShort": round(max(0.0, need - on_hand - M["trucks"][p] - M["onpo"][p])),
+                    "replayShort": round(sum(lost))})
     return out
 
 

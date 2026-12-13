@@ -666,8 +666,14 @@ ClassMethod KPI(name As %String) As %Status
 {
 	set r = {}.%FromJSON(..ResolveKPI(name))
 	if r.name = "" { set %response.Status = "404 Not Found"  write {"error":"unknown KPI", "name":(name), "message":(r.message), "known":(r.known)}.%ToJSON()  quit $$$OK }
-	set v = ..KpiValue(r.name, $get(%request.Data("expandDimension",1)))
-	if $isobject(v) && (v.error '= "") { hang 0.3  set v = ..KpiValue(r.name, $get(%request.Data("expandDimension",1))) }
+	// a filter this API doesn't have (a region, a date range) is an error, never silently ignored
+	set q = "", bad = ""
+	for { set q = $order(%request.Data(q))  quit:q=""  set:q'="expandDimension" bad = bad_$select(bad="":"", 1:", ")_q }
+	if bad '= "" { set %response.Status = "400 Bad Request"  write {"error":"unknown parameter", "parameters":(bad), "message":("The KPI API takes only expandDimension (for "_r.name_": "_$case(r.name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"none")_"). The data is CrunchCo's one DC in Harrisburg PA; there is no "_bad_" to filter on.")}.%ToJSON()  quit $$$OK }
+	// a KPI that is read per supplier or per product comes broken down, as on the dashboard, unless the caller asks otherwise
+	set exp = $get(%request.Data("expandDimension",1), $case(r.name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :""))
+	set v = ..KpiValue(r.name, exp)
+	if $isobject(v) && (v.error '= "") { hang 0.3  set v = ..KpiValue(r.name, exp) }
 	if $isobject(v) && (r.name '= name) do v.%Set("readAs", r.name)
 	write v.%ToJSON()
 	quit $$$OK

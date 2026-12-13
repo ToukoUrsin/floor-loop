@@ -55,7 +55,7 @@ numbers = {
 }
 # the first screen's line: the first part the plan runs short of (FloorLoop.cover), with the numbers the film says
 ol = [l for l in lines if l["kind"] == "order"]
-keep = ("name", "stop", "orderBy", "lands", "need", "onHand", "usable", "expired", "inWindow", "trucks", "onPO", "lost", "qty", "cost",
+keep = ("name", "stop", "orderBy", "lands", "need", "onHand", "usable", "expired", "inWindow", "trucks", "onPO", "naiveShort", "lost", "qty", "cost",
         "basketValue", "baskets", "supplierName", "lead", "leadN", "xmasQty", "life")
 numbers["parts"] = [dict({k: l["facts"].get(k) for k in keep}, key=l["key"], title=l["title"],
                          deliveries=l["facts"].get("deliveries"), lostAfterOrder=l["facts"].get("lostAfter")) for l in ol]
