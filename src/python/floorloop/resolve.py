@@ -257,12 +257,13 @@ def days(raw):
 
 
 KPIS = {
+    "FloorLoopPartsToOrder": ("Parts the plan runs short of (order before the last day an order can land)", "parts part order orders short shortage shortfall reorder buy plan"),
     "FloorLoopSuppliersToCall": ("Suppliers to call (a late truck with a part the DC is short of, or two or more late trucks)", "suppliers supplier call calls vendor vendors chase"),
     "FloorLoopDampAir": ("Damp air ahead at the DC (hours of outdoor RH 85% or more)", "damp air humidity humid weather fog dock doors spell"),
     "FloorLoopTrucksToHold": ("Trucks to keep wrapped (water will form on the cartons)", "trucks hold wrap wrapped keep condensation sweat sweating water"),
     "FloorLoopLotsToPull": ("Lots to pull (expired or expiring within 21 days)", "lots lot pull pulled expiring expired"),
     "FloorLoopPromisesAtRisk": ("Store orders likely late (stores to call)", "promises promise risk stores store call calls orders at"),
-    "FloorLoopSupplierLate": ("Share of deliveries late, by supplier", "supplier suppliers late vendor vendors delivery deliveries"),
+    "FloorLoopSupplierLate": ("Share of deliveries late, by supplier (on-time share = 100 minus this)", "supplier suppliers late vendor vendors delivery deliveries on time ontime otd punctuality performance"),
     "FloorLoopRHAlarmTrucks": ("Trucks a plain RH above 80% rule would flag", "rh humidity alarm alarms 80 relative trucks"),
     "FloorLoopExpiringPct": ("Share of stock expiring within 21 days, by item", "expiring percent pct share stock"),
     "FloorLoopLateOrders": ("Store orders already late", "late orders overdue"),
