@@ -295,6 +295,14 @@ ClassMethod Building() As %Boolean
 
 /// One reopened Issue gets a new SCO issue analysis at once; SCO's status check runs every second until its options wait in
 /// Workflow, then the cached lists are rebuilt so the page shows them.
+/// A Done on this line succeeded in the last 60 s (the cached list may not show it yet). Older marks are ignored, so a
+/// line can never stay locked as "done" by a mark alone.
+ClassMethod RecentlyDone(lk As %String) As %Boolean
+{
+	set t = $get(^FloorLoop("doneKey", lk))
+	quit (t '= "") && ($zdatetime($ztimestamp, -2) - t < 60)
+}
+
 ClassMethod ReAnalyse(uid As %String)
 {
 	try {
@@ -393,7 +401,8 @@ ClassMethod Undo(key As %String) As %Status
 	set lk = $zconvert(key, "U")
 	lock +^FloorLoop("closing", lk):8
 	if '$test { set %response.Status = "409 Conflict"  write {"key":(key), "busy":true, "message":"Someone is changing this line right now. Look again in a few seconds; nothing was undone by this tap."}.%ToJSON()  quit $$$OK }
-	try { set sc = ..Undo1(key)  kill ^FloorLoop("doneKey", lk) } catch e { lock -^FloorLoop("closing", lk)  throw e }
+	kill ^FloorLoop("doneKey", lk)
+	try { set sc = ..Undo1(key) } catch e { lock -^FloorLoop("closing", lk)  throw e }
 	lock -^FloorLoop("closing", lk)
 	quit sc
 }
@@ -446,7 +455,7 @@ ClassMethod Undo1(key As %String) As %Status
 	do ..PatchDone(line.key, "", {}, 0)
 	// the KPI cube, SCO's KPI issue rerun (which queues SCO's issue analysis of the reopened Issues: new options) and the
 	// line's task in the inbox come back in their own process, so the floor never waits for them; the KPI tiles wait for the cube
-	set ^FloorLoop("building", res.cube) = ..Now()
+	set ^FloorLoop("building", res.cube) = ..Now(), ^FloorLoop("cubeDirty", res.cube) = 1
 	// SCO's issue analysis of the reopened line starts now, not after the cube and the KPI rerun (that took a minute or more)
 	if res.issues.%Size() job ##class(FloorLoop.REST).ReAnalyse(res.issues.%Get(0))
 	job ##class(FloorLoop.REST).AfterUndo(res.cube)
@@ -466,13 +475,13 @@ ClassMethod CloseLine(key As %String, by As %String, who As %String = "", note A
 	set ok = $test
 	// the first tap is still closing it: never a second close (the first one's answer says what happened)
 	if 'ok {
-		if $data(^FloorLoop("doneKey", lk)) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
+		if ..RecentlyDone(lk) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 		quit {"http":409, "body":{"key":(key), "busy":true, "message":"Someone is closing this line right now. Look again in a few seconds; nothing was changed by this tap."}}
 	}
 	// done a moment ago (the cached list may not show it yet): the same answer as a done line
-	if $data(^FloorLoop("doneKey", lk)) { lock -^FloorLoop("closing", lk)  quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}} }
+	if ..RecentlyDone(lk) { lock -^FloorLoop("closing", lk)  quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}} }
 	try { set r = ..CloseLine1(key, by, who, note, host, option, .task) } catch e { lock -^FloorLoop("closing", lk)  throw e }
-	if (r.http = 200) && (+r.body.closed > 0) { set ^FloorLoop("doneKey", lk) = $zdatetime($ztimestamp, 3) }
+	if (r.http = 200) && (+r.body.closed > 0) { set ^FloorLoop("doneKey", lk) = $zdatetime($ztimestamp, -2) }
 	lock -^FloorLoop("closing", lk)
 	// the line's task in SCO's Workflow inbox is done too (its business process then finds the Issues closed)
 	if task '= "" { try { do ##class(FloorLoop.Interop.Tasks).Complete($list(task, 1), $list(task, 2)) } catch {} }
@@ -568,7 +577,7 @@ return json.dumps(L.analysis([{"ID": id}]) or {}, default=str)
 }
 
 /// SCO options that fix nothing: picking one is a decision to live with the risk (analysis.py writes these names).
-Parameter NOOPS = "Wait,Wait for the late trucks,Say nothing,Wait for new stock,Work the dock as usual,Unwrap at once,Ship the in-date ones anyway,Ship them anyway";
+Parameter NOOPS = "Wait,Wait for the late trucks,Say nothing,Wait for new stock,Work the dock as usual,Unwrap at once,Ship them anyway";
 
 /// The option to send to SCO for a Done: the one asked for if the line's SCO analysis offers it, else its recommended one.
 ClassMethod Pick(line As %DynamicObject, option As %String) As %DynamicObject
@@ -950,8 +959,20 @@ return P.sheet(host) if kind == "sheet" else P.labels(host)
 
 ClassMethod Reset() As %Status
 {
-	write ##class(FloorLoop.Setup).Reset()
+	// a reset rebuilds every cube and reruns every KPI (a minute on the demo machine): it runs in its own process, one at a time
+	lock +^FloorLoop("resetRun"):0
+	if '$test { write {"resetting":true, "message":"A reset is already running; the list is whole again in about a minute."}.%ToJSON()  quit $$$OK }
+	lock -^FloorLoop("resetRun")
+	job ##class(FloorLoop.REST).ResetJob()
+	write {"resetting":true, "message":"Every line reopens; the list is whole again in about a minute."}.%ToJSON()
 	quit $$$OK
+}
+
+ClassMethod ResetJob()
+{
+	lock +^FloorLoop("resetRun"):0  else  quit
+	try { do ##class(FloorLoop.Setup).Reset()  do ..MarkStale() } catch e { set ^FloorLoop("resetErr") = e.DisplayString() }
+	lock -^FloorLoop("resetRun")
 }
 
 /// POST /refresh: start what the hourly run does. It runs in the background (a run takes a minute or more on the demo

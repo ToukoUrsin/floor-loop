@@ -188,13 +188,13 @@ ClassMethod LateOrder(committedDelivery As %String, status As %String) As %Strin
 }
 
 
-/// A Floor Loop Issue on this object still waits in SCO's issue workflow (the floor's pick is on its way through
-/// completeissueworkflow): the cubes keep the object listed until SCO has closed the Issue, so a KPI rerun meanwhile
-/// never closes it as "no longer valid".
+/// A Floor Loop Issue on this object is still open or waits in SCO's issue workflow (the floor's pick is on its way
+/// through completeissueworkflow, or an Undo just reopened it): the cubes keep the object listed until SCO has closed the
+/// Issue, so a KPI rerun meanwhile never closes it as "no longer valid".
 ClassMethod Pending(obj As %String) As %Boolean
 {
 	set n = 0
-	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE impactedObjectId = :obj AND triggerObjectId %STARTSWITH 'FloorLoop' AND status = 'workflow')
+	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE impactedObjectId = :obj AND triggerObjectId %STARTSWITH 'FloorLoop' AND status IN ('workflow', 'open'))
 	quit (SQLCODE = 0) && (n > 0)
 }
 }

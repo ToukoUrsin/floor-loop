@@ -411,7 +411,7 @@ $("#reset").addEventListener("click", async () => {
   if (!live) return toast("The server is still waking up.");
   if (!confirm("Reopen every line? Everything marked done goes back on the list and SCO raises its Issues again.")) return;
   $("#reset").disabled = true;
-  try { const r = await fetch(API + "/reset", {method: "POST"}); if (!r.ok) throw new Error(r.status); await loadLive(); toast("Every line is open again."); }
+  try { const r = await fetch(API + "/reset", {method: "POST"}); if (!r.ok) throw new Error(r.status); const j = await r.json().catch(() => ({})); toast(j.message || "Every line reopens."); for (let i = 0; i < 12; i++) { await new Promise(ok => setTimeout(ok, 8000)); await loadLive().catch(() => {}); } }
   catch { toast("That didn't work. Try again."); } finally { $("#reset").disabled = false; }
 });
 

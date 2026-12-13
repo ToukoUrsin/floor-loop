@@ -287,6 +287,8 @@ ClassMethod RaiseIssues() As %String
 	// never while a cube is being built (its KPI would list fewer objects and SCO would close their Issues)
 	lock +^FloorLoop("cubeKpi"):180
 	set lk = $test
+	// a cube an Undo made stale is built again first, inside the lock (never a KPI rerun on a cube from before the Undo)
+	set c = "" for { set c = $order(^FloorLoop("cubeDirty", c))  quit:c=""  kill ^FloorLoop("cubeDirty", c)  try { do ##class(%DeepSee.Utils).%BuildCube(c, 0, 0) } catch { } }
 	// an Issue still on its way through SCO's workflow (status workflow, or a Done in flight) is left alone
 	set list = $listfromstring(..#ISSUEKPIS)
 	for i=1:1:$listlength(list) {
