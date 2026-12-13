@@ -64,6 +64,13 @@ def sheet(host):
     y = pdf.get_y() + 3; x = 14; w = (210 - 28 - 4 * 3) / 5
     one = {"Suppliers to call": "Supplier to call", "Store orders at risk": "Store order at risk", "Lots that must not ship": "Lot that must not ship",
            "Damp spells ahead": "Damp spell ahead", "Trucks to keep wrapped": "Truck to keep wrapped"}
+    # a KPI read while its cube rebuilds after a Done can come back empty: count it from the list itself then
+    fallback = {"Suppliers to call": sum(1 for l in every if l["kind"] == "supplier" and not l.get("done")),
+                "Store orders at risk": sum(int((l.get("facts") or {}).get("orders") or 0) for l in every if l["kind"] == "store" and not l.get("done")),
+                "Lots that must not ship": sum(int((l.get("facts") or {}).get("lots") or 0) for l in every if l["kind"] == "lot" and not l.get("done")),
+                "Damp spells ahead": sum(1 for l in every if l["kind"] == "damp" and not l.get("done")),
+                "Trucks to keep wrapped": sum(1 for l in every if l["kind"] == "truck" and not l.get("done"))}
+    tiles = [(label, val if str(val) not in ("", "None") else fallback.get(label, "")) for label, val in tiles]
     for label, val in tiles:
         if str(val) == "1": label = one.get(label, label)
         pdf.set_draw_color(*RULE); pdf.rect(x, y, w, 16)

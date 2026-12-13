@@ -368,8 +368,15 @@ ClassMethod Undo(key As %String) As %Status
 ClassMethod Undo1(key As %String) As %Status
 {
 	set t0 = $zhorolog, host = ..Host(), line = ""
-	set all = {}.%FromJSON(..LinesCached(host, 1, 8)), it = all.lines.%GetIterator()
-	while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l  quit } }
+	// which Issues, objects and kind sit behind a line only change with the hourly run: the last list built is enough
+	// (a fresh rebuild here made Undo wait 10 to 40 s on a busy demo machine)
+	for src = ..CachedLines(host), "" {
+		set:src="" src = ..LinesCached(host, 1, 8)
+		continue:src=""
+		set all = {}.%FromJSON(src), it = all.lines.%GetIterator()
+		while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l  quit } }
+		quit:$isobject(line)
+	}
 	if '$isobject(line) { set %response.Status = "404 Not Found"  write {"error":("no line "_key), "message":("No line "_key_" on the list.")}.%ToJSON()  quit $$$OK }
 	// a line can look open while its Done is still closing Issues (SCO's workflow call runs in its own process) or after
 	// some of its Issues closed: Undo then reopens what was closed instead of saying the line is open

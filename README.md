@@ -70,7 +70,7 @@ Why the dew point and not "humidity above 80%": water only forms where the carto
 
 ## Community Idea: PDF reports for IRIS BI
 
-[DPI-I-282](https://ideas.intersystems.com/ideas/DPI-I-282) asks to "organize widgets on a list or several, and then print this view in a PDF file". `GET /api/floorloop/dashboard.pdf?name=Folder/Name.dashboard` does that for any saved IRIS BI dashboard: [FloorLoop.BI.Print](src/cls/FloorLoop/BI/Print.cls) opens the dashboard definition, runs every pivot widget's MDX through `%DeepSee.ResultSet` at print time and [pdf.py](src/python/floorloop/pdf.py) lays the results out on A4, in reading order: chart widgets as bars plus their numbers, table widgets as tables, the MDX under each. No Java or print server. `dashboard.json` returns the same data. KPI widgets (scorecards, meters) print as a table of the KPI's series, run at print time; other widget types are listed, not drawn. A wrong name lists the dashboards that exist.
+[DPI-I-282](https://ideas.intersystems.com/ideas/DPI-I-282) asks to "organize widgets on a list or several, and then print this view in a PDF file". `GET /api/floorloop/dashboard.pdf?name=Folder/Name.dashboard` does that for any saved IRIS BI dashboard: [FloorLoop.BI.Print](src/cls/FloorLoop/BI/Print.cls) opens the dashboard definition, runs every pivot widget's MDX through `%DeepSee.ResultSet` at print time and [pdf.py](src/python/floorloop/pdf.py) lays the results out on A4, in reading order: chart widgets as bars plus their numbers, table widgets as tables, the MDX under each. No Java or print server. `dashboard.json` returns the same data. KPI widgets (scorecards, meters) print as a table of the KPI's series, run at print time; other widget types are listed, not drawn. The public demo keeps the last print of each dashboard and makes a fresh one in the background, so the PDF you get can be a few minutes old; its footer says when it was printed. A wrong name lists the dashboards that exist.
 
 The idea's other half, organising the widgets: the [IRIS BI page](https://hk-holiday-rush-supply-ch.fly.dev/floorloop/bi.html) has a **report builder**. It lists every saved dashboard and its widgets (`GET /api/floorloop/dashboards.json`); add widgets from any of them, move them up and down, put page breaks where you want them, give the report a title, and **Print this report as PDF** (`GET /api/floorloop/report.pdf?w=FloorLoop/Sam.dashboard:3,|,FloorLoop/Sam.dashboard:1&title=...`, each widget named by its dashboard and its place in reading order, `|` for a new page). The page address keeps the report, so it can be bookmarked or shared.
 
@@ -141,7 +141,7 @@ In an IRIS terminal in the SC namespace (`docker compose exec iris iris session 
 do ##class(FloorLoop.Setup).Verify()
 ```
 
-It prints one line per check and ends with `ALL OK`: the dataset in `SC_Data`, the stored weather, the eight cubes with their fact counts, the twelve KPIs with their values, the open Issues per issue KPI (3, 4, 1, 7, 62, 24 and 1 on the contest data), the SCO issue analyses, the BI dashboard, the nine production items and the four web applications.
+It prints one line per check and ends with `ALL OK`: the dataset in `SC_Data`, the stored weather, the eight cubes with their fact counts, the twelve KPIs with their values, the open Issues per issue KPI (3, 4, 1, 7, 62, 29 and 1 on the contest data), the SCO issue analyses, the BI dashboard, the nine production items and the four web applications.
 
 ### Weather
 

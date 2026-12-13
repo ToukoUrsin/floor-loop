@@ -81,7 +81,18 @@ def analysis(iss):
              "WHERE issueId IN (" + ",".join("?" * len(ids)) + ") AND processName = ? ORDER BY ID DESC", *ids, PROCESS)
     if not r:
         return None
-    if r[0]["status"] == "failed" and any(i.get("status") in OPEN for i in iss):
+    stuck = False
+    if r[0]["status"] == "created" and any(i.get("status") in OPEN for i in iss):
+        # SCO's queue normally starts a created analysis within a minute; one that sits longer (it raced an Undo) is run again
+        made = db.one("SELECT recordCreatedTime FROM SC_Core_Data_Internal.IssueAnalysis WHERE ID = ?", r[0]["ID"])
+        try:
+            stuck = bool(made) and (dt.datetime.utcnow() - dt.datetime.strptime(str(made)[:19].replace("T", " "), "%Y-%m-%d %H:%M:%S")).total_seconds() > 90
+        except Exception:
+            stuck = False
+    if stuck:
+        db.run("UPDATE SC_Core_Data_Internal.IssueAnalysis SET status = 'failed', statusMessage = ? WHERE ID = ? AND status = 'created'",
+               "Floor Loop: SCO's queue did not start this run within 90 s; it is run again", r[0]["ID"])
+    if (r[0]["status"] == "failed" or stuck) and any(i.get("status") in OPEN for i in iss):
         # SCO's analysis can fail when it races an Undo on a slow server: run it again (at most once a minute), and the
         # page says it is working them out until the new run's options are in
         iris.cls("FloorLoop.REST").HealAnalysis()
@@ -113,7 +124,8 @@ def build(host=""):
         f = _json.loads(o["facts"] or "{}")
         f["series"] = _json.loads(o["series"] or "{}")
         l = _line("B-" + o["part"], "order", "today", o["title"], o["detail"], o["basketValue"], [i], [o["part"]], f,
-                  "Order %s %s from %s now, in weekly deliveries; the first lands %s." % ("{:,}".format(int(o["qty"])), o["name"], o["supplierName"], _date(o["lands"])))
+                  "Order %s %s from %s now, in weekly deliveries; the first is due %s." % ("{:,}".format(int(o["qty"])), o["name"], o["supplierName"],
+                                                                                             _date((f.get("deliveries") or [[o["lands"]]])[0][0])))
         if any(a.get("kind") == "po" for a in l["acted"]) or f.get("ordered"):
             # the floor's order is in SCO, or was until an Undo: replay this part now (about a second), so the line never
             # shows a stored replay from before the order or from before the Undo

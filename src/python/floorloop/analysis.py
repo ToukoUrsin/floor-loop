@@ -127,7 +127,7 @@ def _supplier(l, do):
             ok = here.date() <= due.date()
             out.append(_opt("B", "Order from %s" % o["backupName"], "Ask %s for the %s the DC is short of now, instead of waiting for the late truck." % (
                 o["backupName"], " and ".join("%s %s" % ("{:,}".format(q), name(p)) for p, q in gap.items())), 0, round(buy, 2), days * 24,
-                "%s to buy, here about %s. The shortfall at CrunchCo's own purchase price (the backup's price is not in the data); %s takes a median %d days door to door, %s the orders' date, and %d%% of its deliveries came late." % (
+                "%s to buy, here about %s. The shortfall at CrunchCo's own purchase price (the backup's price is not in the data); %s's trucks take a median %d days from shipping to the dock, %s the orders' date, and %d%% of its deliveries came late." % (
                     money.usd(buy), day(here), o["backupName"], days, "before" if ok else "after", round(100 * (o["backupShare"] or 0))), 1 if ok else 0))
         risk = (o["lateShare"] or 0) * orders
         out.append(_opt("BC"[len(out) - 1], "Wait for the late trucks", "Do nothing until the trucks arrive (the last one with the part is due %s)." % day(last["eta"]),
@@ -152,9 +152,9 @@ def _order(l, do):
     n = lambda x: "{:,}".format(int(x))
     unit = (float(f.get("cost") or 0) / float(f.get("qty") or 1)) if f.get("qty") else 0
     out = [_opt("A", "Order %s from %s" % (n(f.get("qty", 0)), sup.split(" ")[0] + (" " + sup.split(" ")[1] if len(sup.split(" ")) > 1 else "")),
-                "%s %s from %s in %d weekly deliveries, the first landing %s: every basket in the plan can be built to 31 Jan." % (
-                    n(f.get("qty", 0)), name, sup, len(dl), _d(lands)), 1, round(float(f.get("cost") or 0), 2),
-                _hours(lands), "%s at CrunchCo's own purchase price. %s's orders reached the dock within %s days 9 times in 10 (%s deliveries)." % (
+                "%s %s from %s in %d weekly deliveries, the first due %s: every basket in the plan can be built to 31 Jan." % (
+                    n(f.get("qty", 0)), name, sup, len(dl), _d(dl[0][0] if dl else lands)), 1, round(float(f.get("cost") or 0), 2),
+                _hours(dl[0][0] if dl else lands), "%s at CrunchCo's own purchase price. %s's orders reached the dock within %s days 9 times in 10 (%s deliveries)." % (
                     money.usd(f.get("cost")), sup, f.get("lead"), n(f.get("leadN", 0))))]
     xq = sum(q for d, q in dl if d <= "2026-12-27")
     if xq and xq < int(f.get("qty") or 0):

@@ -118,8 +118,9 @@ def _po_part(part, christmas_only=False):
                "%s-%d" % (po, 10 * (k + 1)), po, str(10 * (k + 1)), part, q, v, d + " 00:00:00", config.WAREHOUSE)
         lines.append({"product": part, "name": r[0]["name"], "qty": q, "value": v, "due": d})
     day = lambda s: suppliers._day(dt.datetime.strptime(s, "%Y-%m-%d"))
-    return {"kind": "po", "message": "Purchase order FL-%s raised in SCO to %s: %s %s in %d weekly deliveries (%s to %s), %s." % (
-                po[:8].upper(), r[0]["supplierName"], "{:,}".format(total), r[0]["name"], len(dl), day(dl[0][0]), day(dl[-1][0]), money.usd(value)),
+    when = ("in %d weekly deliveries (%s to %s)" % (len(dl), day(dl[0][0]), day(dl[-1][0]))) if len(dl) > 1 else "due %s" % day(dl[0][0])
+    return {"kind": "po", "message": "Purchase order FL-%s raised in SCO to %s: %s %s %s, %s." % (
+                po[:8].upper(), r[0]["supplierName"], "{:,}".format(total), r[0]["name"], when, money.usd(value)),
             "po": po, "number": "FL-" + po[:8].upper(), "supplierId": r[0]["supplierId"], "supplier": r[0]["supplierName"],
             "lines": lines, "value": value, "due": dl[0][0], "dueText": day(dl[0][0]), "at": _now()}
 

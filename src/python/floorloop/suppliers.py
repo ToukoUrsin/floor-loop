@@ -123,7 +123,7 @@ def detail(o, short, pnames):
     if o["overdue"]:
         bits.append("%d more of their trucks passed their ETA with no arrival in SCO: check receiving first." % o["overdue"])
     worse = (o["backupShare"] or 0) > o["lateShare"]
-    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, the backup is %s, the least-late supplier not on today's call list (%d%% late, %d days door to door; every supplier in CrunchCo's data ships every part)%s." % (
+    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, the backup is %s, the least-late supplier not on today's call list (%d%% late, a median %d days from shipping to the dock; every supplier in CrunchCo's data ships every part)%s." % (
         round(100 * o["lateShare"]), o["deliveries"], o["backupName"], round(100 * (o["backupShare"] or 0)), round(o["backupDays"] or 0),
         ". It is late more often than they are, so a firm date from them is the better outcome" if worse else ""))
     return " ".join(bits)

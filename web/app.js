@@ -162,8 +162,8 @@ async function settleTiles() {
 // (only the list: the KPI tiles can be slow while the cubes rebuild after a Done)
 async function settleActed(key, oname) {
   if (!/^(Order |Pull|Ship the in-date)/.test(oname || "")) return;
-  for (let i = 0; i < 20; i++) {
-    await new Promise(r => setTimeout(r, 1500));
+  for (let i = 0; i < 45; i++) {
+    await new Promise(r => setTimeout(r, i < 20 ? 1500 : 3000));
     try { const l = await get(API + "/lines", 20000); lines = applyUndone(l.lines); renderLines(); renderMoment(); } catch {}
     const x = lines.find(y => y.key === key); if (x && x.done && (x.acted || []).length && (x.kind !== "order" || x.facts?.ordered)) return;
   }

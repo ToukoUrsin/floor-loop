@@ -46,7 +46,12 @@ async function line(key, g) {
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
       b.textContent = "Done \u2713"; document.getElementById("after").innerHTML = `${esc(`Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} with the note: ${[j.note, typed].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`)} <button class="btn ghost" id="undo">Undo</button>`; document.getElementById("note").disabled = true; main.querySelectorAll(".opts input").forEach(i => { i.disabled = true; }); undoBtn(key, g);
-    } catch (err) { b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = "Couldn't close it (" + err.message + "). Try again."; }
+    } catch (err) {
+      // a busy demo server can time out at the proxy after it closed the line: look before asking for another tap
+      try { const back = await (await fetch(`${API}/lines/${encodeURIComponent(key)}`, {cache: "no-store"})).json(); if (back && back.done) { b.textContent = "Done \u2713"; document.getElementById("after").textContent = "Closed: SCO has the line done (the first answer timed out)."; return; } } catch {}
+      b.disabled = false; b.textContent = "Mark done"; const a = document.getElementById("after"); a.classList.add("err");
+      a.textContent = /JSON|Failed to fetch|NetworkError|50\d/.test(String(err.message)) ? "The server is busy and didn't answer. Tap again: a second tap never closes the line twice." : "Couldn't close it: " + err.message + ". Tap again.";
+    }
   };
 }
 // a Done tapped by mistake: the line goes back on the list and SCO raises its Issue again
