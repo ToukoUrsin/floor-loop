@@ -344,7 +344,7 @@ ClassMethod Settle()
 			set at = $get(^FloorLoop("settleAt")), undo = $get(^FloorLoop("settleUndo"))
 			kill ^FloorLoop("settleUndo")
 			if undo {
-				try { do ##class(FloorLoop.Setup).Cover() } catch { }
+				try { do ##class(FloorLoop.Setup).Cover(0) } catch { }
 				try { do ##class(FloorLoop.Setup).RaiseIssues() } catch { }
 				try { do ##class(FloorLoop.Interop.Tasks).OpenAll() } catch { }
 			} else {
@@ -364,7 +364,7 @@ ClassMethod AfterUndo(cube As %String)
 {
 	// one cube build and KPI rerun after another, never two at once (see BuildCube)
 	// a part order undone: the plan is replayed without it (FloorLoop.cover), off the floor's request
-	try { do ##class(FloorLoop.Setup).Cover() } catch { }
+	try { do ##class(FloorLoop.Setup).Cover(0) } catch { }
 	try { do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) } catch { }
 	kill ^FloorLoop("building", cube)  set ^FloorLoop("dashCache", "fp") = ""
 	try { do ##class(FloorLoop.Setup).RaiseIssues() } catch { }

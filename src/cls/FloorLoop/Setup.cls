@@ -223,10 +223,11 @@ import json, floorloop.promise as P
 return json.dumps(P.refresh())
 }
 
-ClassMethod Cover() As %String [ Language = python ]
+/// mc=0 after a Done or Undo: skips the 200-run delay replay and keeps its last odds (same order, same supplier)
+ClassMethod Cover(mc As %Boolean = 1) As %String [ Language = python ]
 {
 import json, floorloop.cover as C
-return json.dumps(C.refresh(), default=str)
+return json.dumps(C.refresh(mc=bool(int(mc or 0))), default=str)
 }
 
 ClassMethod Late() As %String [ Language = python ]

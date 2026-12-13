@@ -65,7 +65,7 @@ numbers = {
 # the first screen's line: the first part the plan runs short of (FloorLoop.cover), with the numbers the film says
 ol = [l for l in lines if l["kind"] == "order"]
 keep = ("name", "stop", "orderBy", "lands", "need", "onHand", "usable", "expired", "inWindow", "trucks", "onPO", "naiveShort", "lost", "qty", "cost",
-        "basketValue", "baskets", "supplierName", "lead", "leadN", "xmasQty", "life")
+        "basketValue", "baskets", "supplierName", "lead", "leadN", "xmasQty", "life", "runs", "pOk", "expShortWithOrder")
 numbers["parts"] = [dict({k: l["facts"].get(k) for k in keep}, key=l["key"], title=l["title"],
                          deliveries=l["facts"].get("deliveries"), lostAfterOrder=l["facts"].get("lostAfter")) for l in ol]
 if ol:
@@ -75,7 +75,8 @@ if ol:
                            "onTrucks": f0["trucks"], "onOrder": f0["onPO"], "short": f0["lost"], "stop": f0["stop"], "orderBy": f0["orderBy"],
                            "orderQty": f0["qty"], "orderUSD": round(f0["cost"]), "weeklyDeliveries": len(f0.get("deliveries") or []),
                            "firstDelivery": (f0.get("deliveries") or [[None]])[0][0], "supplier": f0["supplierName"], "leadDaysP90": f0["lead"],
-                           "leadDeliveries": f0["leadN"], "basketsNotBuilt": sum((f0.get("baskets") or {}).values()), "baskets": f0.get("baskets"),
+                           "leadDeliveries": f0["leadN"], "delayRuns": f0.get("runs"), "pNothingShortWithDelays": f0.get("pOk"),
+                           "avgShortWithDelays": f0.get("expShortWithOrder"), "basketsNotBuilt": sum((f0.get("baskets") or {}).values()), "baskets": f0.get("baskets"),
                            "basketsUSD": round(f0["basketValue"]), "christmasOnlyQty": f0.get("xmasQty"),
                            "options": [{"n": o["n"], "name": o["name"], "cost": round(o["cost"], 2), "usd": round(o["cost"])}
                                        for o in ((ol[0].get("analysis") or {}).get("options") or [])]}
