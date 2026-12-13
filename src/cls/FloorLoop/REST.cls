@@ -883,7 +883,7 @@ ClassMethod PrintPDF(kind As %String, a As %String, b As %String = "") As %Statu
 /// $listbuild(fingerprint, file, error JSON, file name). A print laid out before the data last changed is laid out again in
 /// the background; the new one is served if it is ready within wait seconds, else the last one (on the one-CPU demo
 /// machine a layout takes half a minute, and the page should not hang on it).
-ClassMethod PrintFile(kind As %String, a As %String, b As %String = "", wait As %Integer = 25) As %List
+ClassMethod PrintFile(kind As %String, a As %String, b As %String = "", wait As %Integer = 0) As %List
 {
 	set key = kind_"|"_a_"|"_b, h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(key))
 	set c = $get(^FloorLoop("printCache", h))
