@@ -425,7 +425,8 @@ ClassMethod Done(key As %String) As %Status
 	// who closed it: one of the app's own channels, never free text from the internet
 	set byIn = body.by, by = $zconvert(byIn, "L")  set:'$listfind($listbuild("web", "phone", "qr", "sheet"), by) by = "floor"
 	// tags are dropped with their text inside the brackets, then any stray bracket
-	set note = $translate($zstrip(##class(%Regex.Matcher).%New("<[^>]*>", body.note).ReplaceAll(""), "<>W"), "<>", "")
+	// (the web gateway hands "&" over as "&amp;": the note goes to SCO as typed)
+	set note = $translate($zstrip(##class(%Regex.Matcher).%New("<[^>]*>", $zconvert(body.note, "I", "HTML")).ReplaceAll(""), "<>W"), "<>", "")
 	// who on the floor did it (optional, typed once and kept on the device): goes into SCO's resolutionUser and the note
 	set who = $zstrip($translate($extract(##class(%Regex.Matcher).%New("<[^>]*>", body.who).ReplaceAll(""), 1, 30), "<>""&\/{}[]", ""), "<>WC")
 	// a caller that puts a name in "by" (not one of the app's channels) gets that name on SCO's record
