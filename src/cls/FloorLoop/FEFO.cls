@@ -10,11 +10,14 @@ ClassMethod Next(item As %String, site As %String = "LOC-WARE-001", days As %Int
 	set today = ##class(FloorLoop.Util).AsOfH()
 	set limit = $zdate(today + days, 3)
 	set out = {"item":(item), "itemName":(##class(FloorLoop.Util).ProductName(item)), "site":(site), "asOf":($zdate(today,3)), "windowDays":(+days), "shipAfter":(limit), "lot":null, "skipped":[]}
-	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, lotNumber, expirationDate, quantity FROM SC_Data.ProductInventory WHERE productId = ? AND siteLocationId = ? AND quantity > 0 ORDER BY expirationDate, uid", item, site)
+	set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT uid, lotNumber, expirationDate, quantity, status FROM SC_Data.ProductInventory WHERE productId = ? AND siteLocationId = ? AND quantity > 0 ORDER BY expirationDate, uid", item, site)
 	while rs.%Next() {
 		set exp = $piece(rs.expirationDate, " "), d = $zdateh(exp, 3)
 		set lot = {"uid":(rs.uid), "lot":(rs.lotNumber), "expires":(exp), "quantity":(+rs.quantity), "daysLeft":(d - today)}
-		if d <= today {
+		// a lot the floor put on Hold in SCO (Pull the lots) is never picked, whatever its date
+		if rs.status = "Hold" {
+			do lot.%Set("held", 1, "boolean")  set lot.reason = "on Hold in SCO"_$select(d<=today:" (expired)", d<=(today+days):" (inside the window)", 1:"")  do out.skipped.%Push(lot)
+		} elseif d <= today {
 			set lot.reason = "expired"  do out.skipped.%Push(lot)
 		} elseif d <= (today + days) {
 			set lot.reason = "expires in "_(d - today)_$select(d-today=1:" day", 1:" days")_": inside the "_days_"-day window (day "_days_" counts as inside)"  do out.skipped.%Push(lot)
@@ -30,7 +33,7 @@ ClassMethod Next(item As %String, site As %String = "LOC-WARE-001", days As %Int
 	// when store orders this week need more than the shippable lots hold, say so and name the supplier line that covers it
 	set s = ..Shortage(item)
 	set:s'="" out.shortage = {}.%FromJSON(s)
-	if out.lot = "" set out.message = $select(out.skipped.%Size():"No lot of "_out.itemName_" can ship: every lot in stock is expired or expires within "_days_" days.", 1:"No stock of "_out.itemName_" at "_site_".")
+	if out.lot = "" set out.message = $select(out.skipped.%Size():"No lot of "_out.itemName_" can ship: every lot in stock is expired, expires within "_days_" days or is on Hold.", 1:"No stock of "_out.itemName_" at "_site_".")
 	quit out
 }
 
@@ -52,7 +55,7 @@ ClassMethod Verdict(lotCode As %String, gtin As %String = "") As %DynamicObject
 	set v = {"found":true, "lot":(lotno), "uid":(uid), "item":(item), "itemName":(n.itemName), "expires":($piece(exp," ")), "daysLeft":(d - today), "quantity":(+qty), "band":(band), "windowDays":(n.windowDays)}
 	set v.ship = $select(band="Shippable":1, 1:0)
 	// the floor pulled it with Done on its line: SCO's inventory has it on hold
-	do:invst="Hold" v.%Set("held", 1, "boolean")
+	if invst = "Hold" { do v.%Set("held", 1, "boolean")  set v.ship = 0, v.heldNote = "On Hold in SCO: the floor pulled this lot." }
 	set v.verdict = $select(v.ship:"SHIP", 1:"DON'T SHIP")
 	set v.takeInstead = $select(v.ship:"", $isobject(n.lot):n.lot, 1:"")
 	set v.fefoLot = n.lot

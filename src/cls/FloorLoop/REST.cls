@@ -570,13 +570,16 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 	// the option picked among SCO's action scenarios (from the line's SCO issue analysis); none offered: no option
 	// an option SCO's analysis of this line doesn't offer is an error, not a silent switch to the recommended one
 	if (option '= "") && $isobject(line.analysis) && $isobject(line.analysis.options) && line.analysis.options.%Size() {
-		set has = 0, it = line.analysis.options.%GetIterator()
-		while it.%GetNext(.i, .o) { set:o.n=option has = 1 }
+		set has = 0, bad = "", it = line.analysis.options.%GetIterator()
+		while it.%GetNext(.i, .o) { if o.n=option { set has = 1  set:'o.feasible bad = o } }
 		if 'has quit {"http":400, "body":{"key":(key), "error":"no such option", "option":(option), "message":("SCO's analysis of this line has no option "_option_". Nothing was closed.")}}
+		if $isobject(bad) quit {"http":400, "body":{"key":(key), "error":"option not feasible", "option":(option), "message":("SCO's analysis marks option "_option_" ("_bad.name_") not feasible here"_$select(bad.data'="":": "_bad.data, 1:"")_" Nothing was closed.")}}
 	}
 	set pick = ..Pick(line, option)
-	// an order line acts only through SCO's analysis (its options carry the order): never a bare close that orders nothing
-	if (line.kind = "order") && ('$isobject(line.analysis) || (line.analysis.status '= "workflow")) {
+	// an order line acts only through SCO's analysis (its options carry the order): never a bare close that orders nothing.
+	// Any other line whose analysis SCO is still (re)doing, after an Undo: wait for it, never close part of the line
+	set redo = $isobject(line.analysis) && $listfind($listbuild("created", "running", "queued"), line.analysis.status)
+	if ((line.kind = "order") && ('$isobject(line.analysis) || (line.analysis.status '= "workflow"))) || redo {
 		set a2 = "", uid0 = $select($isobject(line.issues)&&line.issues.%Size():line.issues.%Get(0), 1:""), id0 = ""
 		&sql(SELECT ID INTO :id0 FROM SC_Data.Issue WHERE uid = :uid0)
 		if 'SQLCODE { set a2 = {}.%FromJSON(..AnalysisFor(id0)) }
@@ -671,6 +674,12 @@ ClassMethod CompleteOption(uid As %String, option As %String, comment As %String
 		if rs.status = "closed" {
 			do:at'="" ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET closeTime = ?, resolutionUser = ? WHERE ID = ?", at, user, rs.ID)
 			do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET resolutionNote = SUBSTRING(? || COALESCE(' ' || resolutionNote, ''), 1, 512) WHERE ID = ? AND (resolutionNote IS NULL OR NOT (resolutionNote %STARTSWITH 'Floor Loop'))", comment, rs.ID)
+			// SCO's workflow call stores the comment HTML-escaped (&amp;): put the floor's own text back
+			set e = $zconvert(comment, "O", "HTML")
+			if e '= comment {
+				set r2 = ##class(%SQL.Statement).%ExecDirect(, "SELECT resolutionNote FROM SC_Data.Issue WHERE ID = ?", rs.ID)
+				if r2.%Next() && ($extract(r2.resolutionNote, 1, $length(e)) = e) { do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET resolutionNote = ? WHERE ID = ?", $extract(comment_$extract(r2.resolutionNote, $length(e) + 1, *), 1, 512), rs.ID) }
+			}
 			quit
 		}
 		quit:rs.status="open"
@@ -914,6 +923,14 @@ ClassMethod PrintPDF(kind As %String, a As %String, b As %String = "") As %Statu
 /// machine a layout takes half a minute, and the page should not hang on it).
 ClassMethod PrintFile(kind As %String, a As %String, b As %String = "", wait As %Integer = 0) As %List
 {
+	// a dashboard that doesn't exist is answered at once (no layout, no wait for the print queue)
+	if kind = "dash" {
+		set nm = $select(a="":"FloorLoop/Sam.dashboard", 1:a)  set:$zcvt($e(nm,*-9,*),"L")'=".dashboard" nm = nm_".dashboard"
+		set fd = $piece(nm, "/", 1, *-1), dn = $piece($piece(nm, "/", *), ".", 1, *-1), n = 0
+		set rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT COUNT(*) AS n FROM %DeepSee_Dashboard.Definition WHERE name = ? AND COALESCE(folderName, '') = ?", dn, fd)
+		set:rs.%Next() n = rs.n
+		if 'n { set d = ##class(FloorLoop.BI.Print).Data(nm)  quit:d.error'="" $listbuild("", "", d.%ToJSON()) }
+	}
 	set key = kind_"|"_a_"|"_b, h = $system.Encryption.Base64Encode($system.Encryption.SHA1Hash(key))
 	set c = $get(^FloorLoop("printCache", h))
 	if ($listget(c, 1) = ..Fingerprint(0)) && (##class(%File).Exists($listget(c, 2))) { quit c }
