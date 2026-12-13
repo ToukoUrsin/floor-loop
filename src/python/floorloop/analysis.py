@@ -127,7 +127,7 @@ def _supplier(l, do):
             ok = here.date() <= due.date()
             out.append(_opt("B", "Order from %s" % o["backupName"], "Ask %s for the %s the DC is short of now, instead of waiting for the late truck." % (
                 o["backupName"], " and ".join("%s %s" % ("{:,}".format(q), name(p)) for p, q in gap.items())), 0, round(buy, 2), days * 24,
-                "%s to buy, here about %s. The shortfall at CrunchCo's own purchase price (the backup's price is not in the data); %s's trucks take a median %d days from shipping to the dock, %s the orders' date, and %d%% of its deliveries came late." % (
+                "%s to buy, here about %s. The shortfall at CrunchCo's own purchase price (the backup's price is not in the data); %s's orders reached the dock within %d days of the order 9 times in 10, %s the orders' date, and %d%% of its deliveries came late." % (
                     money.usd(buy), day(here), o["backupName"], days, "before" if ok else "after", round(100 * (o["backupShare"] or 0))), 1 if ok else 0))
         risk = (o["lateShare"] or 0) * orders
         out.append(_opt("BC"[len(out) - 1], "Wait for the late trucks", "Do nothing until the trucks arrive (the last one with the part is due %s)." % day(last["eta"]),

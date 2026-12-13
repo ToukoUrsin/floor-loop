@@ -277,11 +277,15 @@ ClassMethod RaiseIssues() As %String
 	set t0 = $zhorolog
 	for {
 		set u = "", busy = 0
-		for { set u = $order(^FloorLoop("completing", u), 1, t)  quit:u=""  if $zhorolog - t > 15 { kill ^FloorLoop("completing", u) } else { set busy = 1 } }
-		quit:'busy||($zhorolog - t0 > 10)
+		for { set u = $order(^FloorLoop("completing", u), 1, t)  quit:u=""  if $zhorolog - t > 90 { kill ^FloorLoop("completing", u) } else { set busy = 1 } }
+		quit:'busy||($zhorolog - t0 > 60)
 		hang 0.2
 	}
 	set out = {}
+	// never while a cube is being built (its KPI would list fewer objects and SCO would close their Issues)
+	lock +^FloorLoop("cubeKpi"):180
+	set lk = $test
+	// an Issue still on its way through SCO's workflow (status workflow, or a Done in flight) is left alone
 	set list = $listfromstring(..#ISSUEKPIS)
 	for i=1:1:$listlength(list) {
 		set name = $list(list,i)
@@ -290,6 +294,7 @@ ClassMethod RaiseIssues() As %String
 		set sc = ##class(SC.Core.Util.KpiIssueUtil).updateIssuesForKpi(def, .total, .new, .exist, .closed)
 		do out.%Set(name, {"total":(+$get(total)), "new":(+$get(new)), "closed":(+$get(closed)), "ok":($$$ISOK(sc))})
 	}
+	lock:lk -^FloorLoop("cubeKpi")
 	// SCO's issue analysis for the lines that need one, in its own process (nobody waits for it)
 	job ##class(FloorLoop.Setup).Analyse()
 	quit out.%ToJSON()

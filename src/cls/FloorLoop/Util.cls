@@ -60,6 +60,7 @@ ClassMethod ProductName(id As %String) As %String
 ClassMethod TruckVerdict(uid As %String) As %String
 {
 	&sql(SELECT verdict, action INTO :v, :a FROM FloorLoop_Data.Truck WHERE shipment = :uid)
+	if SQLCODE=0 { set:($get(a)'="")&&..Pending(uid) a = "" }
 	if SQLCODE quit "None"
 	if a'="" quit "Done"
 	quit v
@@ -104,6 +105,7 @@ ClassMethod LotPull(uid As %String, expiry As %String, qty As %Double) As %Strin
 	set b = ..LotBand(expiry, qty)
 	if (b'="Expired")&&(b'="Within 3 weeks") quit "No"
 	&sql(SELECT action INTO :a FROM FloorLoop_Data.LotAction WHERE lot = :uid)
+	if SQLCODE=0 { set:($get(a)'="")&&..Pending(uid) a = "" }
 	if (SQLCODE=0)&&(a'="") quit "Pulled"
 	quit "Pull"
 }
@@ -112,6 +114,7 @@ ClassMethod LotPull(uid As %String, expiry As %String, qty As %Double) As %Strin
 ClassMethod PromiseState(uid As %String) As %String
 {
 	&sql(SELECT callNow, action INTO :c, :a FROM FloorLoop_Data.Promise WHERE salesOrder = :uid)
+	if SQLCODE=0 { set:($get(a)'="")&&..Pending(uid) a = "" }
 	if SQLCODE quit "Not due"
 	if a'="" quit "Called"
 	quit $select(c:"At risk", 1:"Likely")
@@ -121,6 +124,7 @@ ClassMethod PromiseState(uid As %String) As %String
 ClassMethod SupplierCall(uid As %String) As %String
 {
 	&sql(SELECT callNow, action INTO :c, :a FROM FloorLoop_Data.SupplierCall WHERE supplierId = :uid)
+	if SQLCODE=0 { set:($get(a)'="")&&..Pending(uid) a = "" }
 	if SQLCODE quit "No"
 	if a'="" quit "Called"
 	quit $select(c:"Call", 1:"Watch")
@@ -130,6 +134,7 @@ ClassMethod SupplierCall(uid As %String) As %String
 ClassMethod PartOrder(uid As %String) As %String
 {
 	&sql(SELECT orderNow, action INTO :c, :a FROM FloorLoop_Data.PartOrder WHERE part = :uid)
+	if SQLCODE=0 { set:($get(a)'="")&&..Pending(uid) a = "" }
 	if SQLCODE quit "No"
 	if a'="" quit "Ordered"
 	quit $select(c:"Order", 1:"No")
@@ -153,6 +158,7 @@ ClassMethod SupplierCallValue(uid As %String, field As %String) As %Double
 ClassMethod SiteDamp(uid As %String) As %String
 {
 	&sql(SELECT damp, action INTO :d, :a FROM FloorLoop_Data.Damp WHERE site = :uid)
+	if SQLCODE=0 { set:($get(a)'="")&&..Pending(uid) a = "" }
 	if SQLCODE quit "None"
 	if 'd quit "Dry"
 	quit $select(a'="":"Handled", 1:"Damp")
@@ -161,6 +167,7 @@ ClassMethod SiteDamp(uid As %String) As %String
 ClassMethod SiteLate(uid As %String) As %String
 {
 	&sql(SELECT ship, action INTO :s, :a FROM FloorLoop_Data.LateShip WHERE site = :uid)
+	if SQLCODE=0 { set:($get(a)'="")&&..Pending(uid) a = "" }
 	if SQLCODE quit "None"
 	if 's quit "Nothing to ship"
 	quit $select(a'="":"Handled", 1:"Ship")
@@ -180,4 +187,14 @@ ClassMethod LateOrder(committedDelivery As %String, status As %String) As %Strin
 	quit $select($zdateh($piece(committedDelivery," "),3)<..AsOfH():"Late", 1:"On track")
 }
 
+
+/// A Floor Loop Issue on this object still waits in SCO's issue workflow (the floor's pick is on its way through
+/// completeissueworkflow): the cubes keep the object listed until SCO has closed the Issue, so a KPI rerun meanwhile
+/// never closes it as "no longer valid".
+ClassMethod Pending(obj As %String) As %Boolean
+{
+	set n = 0
+	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE impactedObjectId = :obj AND triggerObjectId %STARTSWITH 'FloorLoop' AND status = 'workflow')
+	quit (SQLCODE = 0) && (n > 0)
+}
 }

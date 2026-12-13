@@ -272,7 +272,11 @@ ClassMethod LinesCached(host As %String, fresh As %Boolean = 0, wait As %Integer
 ClassMethod BuildCube(cube As %String)
 {
 	set ^FloorLoop("building", cube) = ..Now()
+	// a KPI rerun must never read a cube half built (SCO would close the Issues it can't see as no longer valid)
+	lock +^FloorLoop("cubeKpi"):120
+	set ok = $test
 	try { do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) } catch {}
+	lock:ok -^FloorLoop("cubeKpi")
 	kill ^FloorLoop("building", cube)  set ^FloorLoop("dashCache", "fp") = ""
 }
 
@@ -313,6 +317,7 @@ ClassMethod ReAnalyse(uid As %String)
 
 ClassMethod AfterUndo(cube As %String)
 {
+	// one cube build and KPI rerun after another, never two at once (see BuildCube)
 	// a part order undone: the plan is replayed without it (FloorLoop.cover), off the floor's request
 	try { do ##class(FloorLoop.Setup).Cover() } catch { }
 	try { do ##class(%DeepSee.Utils).%BuildCube(cube, 0, 0) } catch { }
@@ -554,7 +559,7 @@ return json.dumps(L.analysis([{"ID": id}]) or {}, default=str)
 }
 
 /// SCO options that fix nothing: picking one is a decision to live with the risk (analysis.py writes these names).
-Parameter NOOPS = "Wait for the late trucks,Say nothing,Wait for new stock,Work the dock as usual,Unwrap at once,Ship the in-date ones anyway,Ship them anyway";
+Parameter NOOPS = "Wait,Wait for the late trucks,Say nothing,Wait for new stock,Work the dock as usual,Unwrap at once,Ship the in-date ones anyway,Ship them anyway";
 
 /// The option to send to SCO for a Done: the one asked for if the line's SCO analysis offers it, else its recommended one.
 ClassMethod Pick(line As %DynamicObject, option As %String) As %DynamicObject
@@ -837,8 +842,10 @@ ClassMethod PrintFile(kind As %String, a As %String, b As %String = "", wait As 
 	}
 	quit:wait<0 ..PrintBuild(kind, a, b)
 	// no print yet: lay it out in its own process and wait up to 40 s, so a busy demo machine answers before its proxy gives up
+	kill ^FloorLoop("printErr", h)
 	job ##class(FloorLoop.REST).PrintBuild(kind, a, b)
-	for i=1:1:200 { hang 0.2  set c2 = $get(^FloorLoop("printCache", h))  quit:($listget(c2, 2)'="")&&##class(%File).Exists($listget(c2, 2)) }
+	for i=1:1:200 { hang 0.2  quit:$data(^FloorLoop("printErr", h))  set c2 = $get(^FloorLoop("printCache", h))  quit:($listget(c2, 2)'="")&&##class(%File).Exists($listget(c2, 2)) }
+	quit:$data(^FloorLoop("printErr", h)) ^FloorLoop("printErr", h)
 	quit:($listget(c2, 2)'="")&&##class(%File).Exists($listget(c2, 2)) c2
 	quit $listbuild("", "", "", "", "pending")
 }
@@ -855,7 +862,7 @@ ClassMethod PrintBuild(kind As %String, a As %String, b As %String = "") As %Lis
 			for i=1:1:25 { quit:'..Building()  hang 1 }
 			set fp = ..Fingerprint(0), stale = ..Building()
 			set data = $select(kind="dash":##class(FloorLoop.BI.Print).Data(a), 1:##class(FloorLoop.BI.Print).Report(a, b))
-			if data.error '= "" { set c = $listbuild("", "", data.%ToJSON()) }
+			if data.error '= "" { set c = $listbuild("", "", data.%ToJSON()), ^FloorLoop("printErr", h) = c }
 			else {
 				// one file per layout: a request still sending the last one is not cut off
 				set c = $listbuild(fp, ..DashboardFilePy(data.%ToJSON(), key_"|"_fp), "", $translate($piece(data.name,".",1),"/ ","--"))

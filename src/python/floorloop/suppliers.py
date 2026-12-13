@@ -57,6 +57,13 @@ def reliability(today=None):
             by[r["supplierId"]].append((a.date() > c.date(), (a - s).days if s else None))
     return {k: (sum(x for x, _ in v) / len(v), len(v), statistics.median([d for _, d in v if d is not None] or [0])) for k, v in by.items()}
 
+_LT = {}
+def _lead():
+    if "v" not in _LT:
+        from . import cover
+        _LT["v"] = cover.lead_times()
+    return _LT["v"]
+
 def assess():
     today = asof()
     names = {r["uid"]: r["name"] for r in db.q("SELECT uid, name FROM SC_Data.Supplier")}
@@ -94,7 +101,8 @@ def assess():
                     "lateUnits": sum(q for t in trucks for _, q in t["cargo"]), "lateValue": round(sum(t["value"] for t in trucks), 2),
                     "atStake": round(atStake, 2), "shortParts": shortParts, "lateShare": round(share, 3), "deliveries": n,
                     "backupId": backup, "backupName": names.get(backup, backup), "backupShare": round(rel[backup][0], 3) if backup else None,
-                    "backupDays": rel[backup][2] if backup else None,
+                    # the same order-to-dock time (90th percentile) the parts-to-order lines use
+                    "backupDays": (_lead().get(backup) or (rel[backup][2],))[0] if backup else None,
                     "overdue": overdue[sup], "call": bool(shortParts) or len(trucks) >= 2})
     out.sort(key=lambda o: (-len(o["shortParts"]), -o["atStake"]))
     return out, short, pnames
@@ -123,7 +131,7 @@ def detail(o, short, pnames):
     if o["overdue"]:
         bits.append("%d more of their trucks passed their ETA with no arrival in SCO: check receiving first." % o["overdue"])
     worse = (o["backupShare"] or 0) > o["lateShare"]
-    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, the backup is %s, the least-late supplier not on today's call list (%d%% late, a median %d days from shipping to the dock; every supplier in CrunchCo's data ships every part)%s." % (
+    bits.append("Ask for firm dates. %d%% of their %d deliveries since 20 Nov came after the agreed date; if they can't confirm, the backup is %s, the least-late supplier not on today's call list (%d%% late, its orders at the dock within %d days of the order 9 times in 10; every supplier in CrunchCo's data ships every part)%s." % (
         round(100 * o["lateShare"]), o["deliveries"], o["backupName"], round(100 * (o["backupShare"] or 0)), round(o["backupDays"] or 0),
         ". It is late more often than they are, so a firm date from them is the better outcome" if worse else ""))
     return " ".join(bits)
