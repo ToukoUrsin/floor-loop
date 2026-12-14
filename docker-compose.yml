@@ -9,14 +9,14 @@ services:
     hostname: iris
     command: --check-caps false
     ports:
-      - 1972:1972
+      - 127.0.0.1:1972:1972
   webgateway:
     image: containers.intersystems.com/intersystems/webgateway:2026.1
     init: true
     hostname: webgateway
     depends_on: [iris]
     ports:
-      - 52773:80
+      - 127.0.0.1:52773:80
     environment:
       - ISC_DATA_DIRECTORY=/webgateway-shared/durable
       - ISC_CSP_CONF_FILE=/webgateway-shared/CSP.conf

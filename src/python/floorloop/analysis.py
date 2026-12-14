@@ -127,8 +127,8 @@ def _supplier(l, do):
             ok = here.date() <= due.date()
             out.append(_opt("B", "Order from %s" % o["backupName"], "Ask %s for the %s the DC is short of now, instead of waiting for the late truck." % (
                 o["backupName"], " and ".join("%s %s" % ("{:,}".format(q), name(p)) for p, q in gap.items())), 0, round(buy, 2), days * 24,
-                "%s to buy, here about %s. The shortfall at CrunchCo's own purchase price (the backup's price is not in the data); %s's orders reached the dock within %d days of the order 9 times in 10, %s the orders' date, and %d%% of its deliveries came late." % (
-                    money.usd(buy), day(here), o["backupName"], days, "before" if ok else "after", round(100 * (o["backupShare"] or 0))), 1 if ok else 0))
+                "%s to buy at CrunchCo's own purchase price (the backup's price is not in the data). Ordered today, here about %s, %s the store orders' date: %s's orders reached the dock within %d days 9 times in 10 (%d%% came after the date it had committed to)." % (
+                    money.usd(buy), day(here), "before" if ok else "after", o["backupName"], days, round(100 * (o["backupShare"] or 0))), 1 if ok else 0))
         risk = (o["lateShare"] or 0) * orders
         out.append(_opt("BC"[len(out) - 1], "Wait for the late trucks", "Do nothing until the trucks arrive (the last one with the part is due %s)." % day(last["eta"]),
                         0, round(risk, 2), hrs(last["eta"]),
@@ -144,7 +144,50 @@ def _supplier(l, do):
 
 def _order(l, do):
     """A part the plan runs short of: A orders the whole gap to 31 Jan in weekly deliveries, B only what Christmas
-    needs (deliveries up to 27 Dec), C waits. Costs at CrunchCo's own purchase price; C's cost is the baskets not built."""
+    needs (deliveries up to 27 Dec), C waits. Costs at CrunchCo's own purchase price; C's cost is the baskets not built.
+    When SCO's scenario analysis has tried the options (floorloop/sam.py), each option carries SCO's numbers and SCO's
+    recommendation; until then, Floor Loop's own replay of the same plan."""
+    out = _order_own(l, do)
+    try:
+        from . import sam
+        part = (l.get("objects") or [None])[0]
+        if part:
+            sam.ensure(part)     # a run resolved by a Done that was undone since gets a fresh one (new snapshots to pick from)
+        p = sam.result(part, wait=40) if part else None
+    except Exception:
+        p = None
+    if not p or not p.get("options"):
+        return out
+    f = l.get("facts") or {}
+    name, sup = f.get("name", "the part"), f.get("supplierName", "the supplier")
+    n = lambda x: "{:,}".format(int(round(x or 0)))
+    rec = p.get("recommended")
+    for o in out:
+        rule = sam.rule_for(o["optionName"])
+        v = p["options"].get(rule)
+        if not v:
+            continue
+        if rule == sam.NONE:
+            o["costImpact"] = round(v.get("BasketsLostUSD") or 0, 2)
+            o["supportingData"] = _cut("SCO's scenario analysis, on its own copy of SCO's data with no order: %s %s short to 31 Jan, %s of baskets not built." % (
+                n(v.get("ShortUnits")), name, money_usd(v.get("BasketsLostUSD"))), 512)
+        else:
+            o["costImpact"] = round(v.get("OrderUSD") or 0, 2)
+            short = v.get("ShortUnits") or 0
+            odds = ("; nothing short in %d%% of 200 replays with %s's own past delays" % (round(v.get("NothingShortPct") or 0), sup)) if short < 1 else ""
+            o["supportingData"] = _cut("SCO's scenario analysis, on its own copy of SCO's data with this order: %s%s. %s at CrunchCo's own purchase price." % (
+                "nothing short to 31 Jan" if short < 1 else "%s still short to 31 Jan" % n(short), odds, money_usd(v.get("OrderUSD"))), 512)
+        if rec:
+            o["recommended"] = 1 if rule == rec else 0
+    return out
+
+
+def money_usd(v):
+    from . import money
+    return money.usd(v)
+
+
+def _order_own(l, do):
     from . import money
     f = l.get("facts") or {}
     name, sup, lands = f.get("name", "the part"), f.get("supplierName", "the fastest supplier"), f.get("lands")
@@ -200,11 +243,20 @@ def analyse(uid):
         return json.dumps({"none": "No line on Floor Loop's list has this Issue (it may be closed already)."})
     n = len(l["issues"])
     impact = "%s at stake on this line%s." % (l.get("atStakeText") or "USD 0", "" if n == 1 else " (%d SCO Issues, one per %s)" % (n, {"store": "order", "lot": "lot"}.get(l["kind"], "object")))
-    return json.dumps({"line": l["key"], "title": l["title"], "urgency": TODAY.get(l.get("when"), 2),
+    options = _options(l)       # first: an order line's options wait for SCO's scenario analysis run
+    run = ""
+    if l["kind"] == "order":
+        try:
+            from . import sam
+            p = sam.result((l.get("objects") or [None])[0])
+            run = (p or {}).get("run") or ""
+        except Exception:
+            run = ""
+    return json.dumps({"line": l["key"], "title": l["title"], "urgency": TODAY.get(l.get("when"), 2), "samRun": run,
                        "rootCauseAnalysis": _cut(l.get("detail"), 512), "impactAnalysis": _cut(impact, 512),
                        "recommendation": _cut("A: " + (l.get("do") or l["title"]), 128),
-                       "supportingData": _cut(json.dumps({"line": l["key"], "atStake": l.get("atStake"), "facts": l.get("facts")}), 512),
-                       "options": _options(l)})
+                       "supportingData": _cut(json.dumps(dict({"line": l["key"], "atStake": l.get("atStake")}, **({"scenarioRun": run} if run else {"facts": l.get("facts")}))), 512),
+                       "options": options})
 
 
 def record(issue_id):

@@ -44,6 +44,8 @@ ClassMethod Run(force As %Boolean = 0, live As %Boolean = 1) As %Status
 		do ..Log("issues: "_..RaiseIssues())
 		do ..WebApps()
 		do ..Production()
+		do ..Log("SCO scenario analysis: "_##class(FloorLoop.SAM.Order).Install())
+		do ..Log("SCO scenario analysis runs started: "_##class(FloorLoop.SAM.Order).StartAll())
 		do ..Log("SCO issue analyses queued: "_..Analyse())
 		do ..Log("Floor Loop install: done")
 	} catch ex {
@@ -75,6 +77,7 @@ ClassMethod Refresh(live As %Boolean = 1) As %DynamicObject
 	set out.suppliers = {}.%FromJSON(..Suppliers())
 	set out.promises = {}.%FromJSON(..Promises())
 	set out.cover = {}.%FromJSON(..Cover())
+	set out.scenarioRuns = ##class(FloorLoop.SAM.Order).StartAll()
 	do ..BuildCubes()
 	set out.issues = {}.%FromJSON(..RaiseIssues())
 	quit out
@@ -425,6 +428,13 @@ ClassMethod Verify() As %Integer
 	set (w, c, q) = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT status, COUNT(*) AS n FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = 'FloorLoop Line Analysis' GROUP BY status")
 	while rs.%Next() { if rs.status = "workflow" { set w = rs.n } elseif rs.status = "completed" { set c = c + rs.n } elseif $listfind($listbuild("created", "in progress", "running custom bp"), rs.status) { set q = q + rs.n } }
 	do ..Check(w+c+q>0, "SCO issue analyses by FloorLoop.Interop.LineAnalysis: "_w_" lines wait for the floor's pick, "_c_" done, "_q_" queued (the first run takes about a minute)", .bad)
+	// SCO's scenario analysis: the template, and a finished run for each part to order (one snapshot per option)
+	set t = {}.%FromJSON(##class(FloorLoop.SAM.Order).Api("template", "FloorLoopPartOrder"))
+	do ..Check(t.code=200, "SCO scenario analysis template FloorLoopPartOrder"_$select(t.code=200:" (3 options, 4 impacts, rule FloorLoop.SAM.Rule)", 1:" missing"), .bad)
+	set (sr, sp) = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT status, COUNT(*) AS n FROM SC_Core_Analytics_SAM_Data.ScenarioAnalysis WHERE templateName = 'FloorLoopPartOrder' GROUP BY status")
+	while rs.%Next() { if $listfind($listbuild("Complete", "Resolved"), rs.status) { set sr = sr + rs.n } else { set sp = sp + rs.n } }
+	&sql(SELECT COUNT(*) INTO :np FROM FloorLoop_Data.PartOrder)
+	do ..Check(sr+sp>0, "SCO scenario analysis runs of FloorLoopPartOrder: "_sr_" finished, "_sp_" running, for "_np_" parts to order", .bad)
 	for i=1:1:$length(..#ISSUEKPIS, ",") {
 		set k = $piece(..#ISSUEKPIS, ",", i)
 		&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE triggerObjectId = :k AND status IN ('open', 'workflow'))
@@ -553,7 +563,8 @@ ClassMethod Production() As %Status
 	                       $listbuild("FloorLoop Line Feed","FloorLoop.Interop.LineFeed","",""),
 	                       $listbuild("FloorLoop Line Analysis","FloorLoop.Interop.LineAnalysis","",""),
 	                       $listbuild("FloorLoop Issue Options","EnsLib.Workflow.Operation","",""),
-	                       $listbuild("FloorLoop Demo Reopen","FloorLoop.Interop.DemoReopen","CallInterval",60))
+	                       $listbuild("FloorLoop Demo Reopen","FloorLoop.Interop.DemoReopen","CallInterval",60),
+	                       $listbuild("FloorLoop.SAM.Applied","FloorLoop.SAM.Applied","",""))
 	set changed = 0
 	for i=1:1:$listlength(items) {
 		set it = $list(items, i), name = $list(it,1)
@@ -569,13 +580,15 @@ ClassMethod Production() As %Status
 		do prod.Items.Insert(item)
 		set changed = 1
 	}
-	// SCO's Queue Issue Analysis service starts one queued analysis per call: every second, so a fresh floor is analysed in a minute
+	// SCO's Queue Issue Analysis service starts one queued analysis per call: every second, so a fresh floor is analysed in a minute;
+	// its Queue Scenario Analysis service every 2 s (default 30), so the parts' scenario runs are done before their issue analysis reads them
 	for j=1:1:prod.Items.Count() {
 		set item = prod.Items.GetAt(j)
-		continue:item.Name'="Queue Issue Analysis"
+		continue:(item.Name'="Queue Issue Analysis")&&(item.Name'="Queue Scenario Analysis")
+		set want = $select(item.Name="Queue Scenario Analysis":2, 1:1)
 		set has = 0
-		for k=1:1:item.Settings.Count() { set st = item.Settings.GetAt(k)  if st.Name="CallInterval" { set has = 1  if st.Value'=1 { set st.Value = 1, changed = 1 } } }
-		if 'has { set st = ##class(Ens.Config.Setting).%New(), st.Name = "CallInterval", st.Value = 1, st.Target = "Adapter"  do item.Settings.Insert(st)  set changed = 1 }
+		for k=1:1:item.Settings.Count() { set st = item.Settings.GetAt(k)  if st.Name="CallInterval" { set has = 1  if st.Value'=want { set st.Value = want, changed = 1 } } }
+		if 'has { set st = ##class(Ens.Config.Setting).%New(), st.Name = "CallInterval", st.Value = want, st.Target = "Adapter"  do item.Settings.Insert(st)  set changed = 1 }
 	}
 	if changed {
 		set sc = prod.%Save()  quit:$$$ISERR(sc) sc

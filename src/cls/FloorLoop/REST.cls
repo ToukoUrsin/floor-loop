@@ -24,6 +24,7 @@ XData UrlMap [ XMLNamespace = "http://www.intersystems.com/urlmap" ]
 <Route Url="/lines/:key/undo" Method="POST" Call="Undo"/>
 <Route Url="/issues" Method="GET" Call="Issues"/>
 <Route Url="/issues/:uid" Method="GET" Call="Issue"/>
+<Route Url="/scenario/:uid" Method="GET" Call="Scenario"/>
 <Route Url="/dashboard" Method="GET" Call="Dashboard"/>
 <Route Url="/kpi/:name" Method="GET" Call="KPI"/>
 <Route Url="/qr" Method="GET" Call="QR"/>
@@ -66,9 +67,9 @@ ClassMethod FEFO(item As %String) As %Status
 	set r = {}.%FromJSON(..ResolveItem(item, $get(%request.Data("days",1))))
 	if r.daysError '= "" { set %response.Status = "400 Bad Request"  write {"error":"bad days", "message":(r.daysError)}.%ToJSON()  quit $$$OK }
 	if r.item = "" {
-		// more than one item matches ("cookies"): 300 with the matches, not a 404
+		// more than one item matches ("cookies"): 400 with the matches to pick from, not a 404
 		set amb = $isobject(r.didYouMean) && (r.didYouMean.%Size() > 1)
-		set %response.Status = $select(amb:"300 Multiple Choices", 1:"404 Not Found")
+		set %response.Status = $select(amb:"400 Bad Request", 1:"404 Not Found")
 		write {"error":($select(amb:"ambiguous item", 1:"unknown item")), "item":(item), "message":(r.message), "didYouMean":(r.didYouMean)}.%ToJSON()  quit $$$OK
 	}
 	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.ProductInventory WHERE siteLocationId = :site)
@@ -423,14 +424,14 @@ ClassMethod Done(key As %String) As %Status
 		if '$isobject(body) || 'body.%IsA("%DynamicObject") { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"bad body", "message":"Send JSON like {\"note\": \"...\"} or no body at all. Nothing was closed."}.%ToJSON()  quit $$$OK }
 	}
 	// who closed it: one of the app's own channels, never free text from the internet
-	set byIn = body.by, by = $zconvert(byIn, "L")  set:'$listfind($listbuild("web", "phone", "qr", "sheet"), by) by = "floor"
+	set byIn = body.by, by = $zconvert(byIn, "L")  set:'$listfind($listbuild("web", "phone", "qr", "sheet"), by) by = "api"
 	// tags are dropped with their text inside the brackets, then any stray bracket
 	// (the web gateway hands "&" over as "&amp;": the note goes to SCO as typed)
 	set note = $translate($zstrip(##class(%Regex.Matcher).%New("<[^>]*>", $zconvert(body.note, "I", "HTML")).ReplaceAll(""), "<>W"), "<>", "")
 	// who on the floor did it (optional, typed once and kept on the device): goes into SCO's resolutionUser and the note
 	set who = $zstrip($translate($extract(##class(%Regex.Matcher).%New("<[^>]*>", body.who).ReplaceAll(""), 1, 30), "<>""&\/{}[]", ""), "<>WC")
 	// a caller that puts a name in "by" (not one of the app's channels) gets that name on SCO's record
-	if (who = "") && (by = "floor") && '$listfind($listbuild("", "floor"), $zconvert(byIn, "L")) { set who = $zstrip($translate($extract(##class(%Regex.Matcher).%New("<[^>]*>", byIn).ReplaceAll(""), 1, 30), "<>""&\/{}[]", ""), "<>WC") }
+	if (who = "") && (by = "api") && '$listfind($listbuild("", "floor", "api"), $zconvert(byIn, "L")) { set who = $zstrip($translate($extract(##class(%Regex.Matcher).%New("<[^>]*>", byIn).ReplaceAll(""), 1, 30), "<>""&\/{}[]", ""), "<>WC") }
 	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
 	// the option the floor picked among SCO's action scenarios for this line (A, B, C); none: the recommended one
 	set option = $zconvert($extract($zstrip(body.option, "*E'A"), 1, 2), "U")
@@ -1154,6 +1155,20 @@ ClassMethod Issues() As %Status
 	quit $$$OK
 }
 
+/// GET /scenario/:uid : one run of SCO's scenario analysis for a part to order, as SCO's API returns it
+/// (SC.Core.Analytics.SAM.API.ScenarioAnalysisApiImpl:GetScenarioAnalysisById, the call behind GET /api/SC/scsam/v1/scenarioanalysis/:uid)
+ClassMethod Scenario(uid As %String) As %Status
+{
+	set r = {}.%FromJSON(##class(FloorLoop.SAM.Order).Api("get", uid))
+	if '$isobject(r.body) || (r.body.templateName '= "FloorLoopPartOrder") {
+		set %response.Status = "404 Not Found"
+		write {"error":"no run", "uid":(uid), "message":("SCO has no Floor Loop scenario analysis run "_uid_". The order lines name theirs in facts.sam.run.")}.%ToJSON()
+		quit $$$OK
+	}
+	write r.body.%ToJSON()
+	quit $$$OK
+}
+
 /// GET /issues/:uid : one SCO Issue record as SCO stores it (SC_Data.Issue)
 ClassMethod Issue(uid As %String) As %Status
 {
@@ -1201,6 +1216,11 @@ ClassMethod Weather() As %Status
 ClassMethod WeatherJSON() As %String [ Language = python ]
 {
 import json, datetime as dt, iris, floorloop.weather as W, floorloop.damp as D, floorloop.config as C, floorloop.db as db
+# the weather changes only with the hourly run: one answer per run, kept in the global
+g = iris.gref("^FloorLoop")
+stamp = "%s|%s" % (g.get(["lastRun"], ""), db.one("SELECT COUNT(*) FROM FloorLoop_Data.WeatherHour"))
+if g.get(["cache", "weather", "stamp"]) == stamp and g.get(["cache", "weather", "json"]):
+    return g.get(["cache", "weather", "json"])
 a = dt.datetime.strptime(iris.cls("FloorLoop.Util").AsOf(), "%Y-%m-%d")
 start, end = a, a + dt.timedelta(days=5)
 S = W.series("WARE")
@@ -1208,8 +1228,11 @@ hours = [{"t": t.strftime("%Y-%m-%d %H:%M"), "tempC": v[0], "rh": v[1], "dewC": 
          for t, v in sorted(S.items()) if start <= t < end and v[2] is not None]
 d = (db.q("SELECT damp, spellFrom, spellTo, hours, maxRH, maxDewC, indoorRH FROM FloorLoop_Data.Damp") or [{}])[0]
 src = db.one("SELECT TOP 1 source FROM FloorLoop_Data.WeatherHour WHERE point = 'WARE'")
-return json.dumps({"site": C.WAREHOUSE, "from": str(start), "to": str(end), "source": src, "fetched": iris.gref("^FloorLoop").get(["lastRun"], ""),
+out = json.dumps({"site": C.WAREHOUSE, "from": str(start), "to": str(end), "source": src, "fetched": iris.gref("^FloorLoop").get(["lastRun"], ""),
                    "rhHigh": D.RH_HIGH, "indoorC": C.INDOOR_C, "indoorDamp": D.INDOOR_DAMP, "spell": d, "hours": hours}, default=str)
+g.set(["cache", "weather", "stamp"], stamp)
+g.set(["cache", "weather", "json"], out)
+return out
 }
 
 /// Public demo: lines marked done reopen after ^FloorLoop("reopenMinutes") minutes (else env FLOORLOOP_REOPEN_MINUTES; the Fly image sets 10), so every visitor finds a full list.

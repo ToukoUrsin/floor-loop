@@ -85,6 +85,15 @@ if ol:
                            "basketsUSD": round(f0["basketValue"]), "christmasOnlyQty": f0.get("xmasQty"),
                            "options": [{"n": o["n"], "name": o["name"], "cost": round(o["cost"], 2), "usd": round(o["cost"])}
                                        for o in ((ol[0].get("analysis") or {}).get("options") or [])]}
+# SCO's scenario analysis of each part to order: one run per part, one snapshot per option (facts.sam on the order lines)
+numbers["scenario"] = {}
+for l in lines:
+    s = (l.get("facts") or {}).get("sam") if l["kind"] == "order" else None
+    if s and s.get("options"):
+        numbers["scenario"][l["facts"]["name"]] = {
+            "key": l["key"], "recommended": s.get("recommended"), "status": s.get("status"),
+            "options": {k: {"shortUnits": int(v["ShortUnits"]), "basketsLostUSD": round(v["BasketsLostUSD"]), "orderUSD": round(v["OrderUSD"]),
+                            "nothingShortPct": round(v["NothingShortPct"])} for k, v in s["options"].items()}}
 # the supplier line with an order to the backup (the first screen before 13 Dec)
 import re
 fl = next((l for l in lines if l["kind"] == "supplier" and any(o["name"].startswith("Order from") for o in ((l.get("analysis") or {}).get("options") or []))), None)

@@ -187,6 +187,20 @@ def _weeks(days, lost, start):
     return [(m, int(math.ceil(q / 10.0)) * 10) for m, q in w.items() if q >= 1]
 
 
+def baskets_of(M, p, lost, price=None):
+    """Which baskets the lost units of part p are, at the plan's own mix that day, and their value at store prices."""
+    price = price if price is not None else money.unit_price()
+    baskets = collections.Counter()
+    for i, x in enumerate(lost):
+        if x <= 0:
+            continue
+        tot = sum(M["byBasket"][p][b][i] * M["bom"][b][p] for b in M["byBasket"][p])
+        for b in M["byBasket"][p]:
+            share = M["byBasket"][p][b][i] * M["bom"][b][p] / tot if tot else 0
+            baskets[b] += x * share / M["bom"][b][p]
+    return baskets, sum(price.get(b, 0) * q for b, q in baskets.items())
+
+
 RUNS = 200
 
 
@@ -243,15 +257,7 @@ def assess(M=None, mc=True):
         qty = sum(q for _, q in deliveries)
         xmas = [(d, q) for d, q in deliveries if d <= dt.date(2026, 12, 27)]
         # which baskets the lost units are, at the plan's own mix, and their store price
-        baskets = collections.Counter()
-        for i, x in enumerate(lost):
-            if x <= 0:
-                continue
-            tot = sum(M["byBasket"][p][b][i] * M["bom"][b][p] for b in M["byBasket"][p])
-            for b in M["byBasket"][p]:
-                share = M["byBasket"][p][b][i] * M["bom"][b][p] / tot if tot else 0
-                baskets[b] += x * share / M["bom"][b][p]
-        value = sum(price.get(b, 0) * q for b, q in baskets.items())
+        baskets, value = baskets_of(M, p, lost, price)
         lots = M["lots"][p]
         on_hand = sum(l["q"] for l in lots if l["src"] == "lot")
         cut = today + dt.timedelta(days=M["win"])
@@ -306,9 +312,9 @@ def detail(o):
     b = "; ".join("%s %s" % (_n(q), k) for k, q in o["baskets"].items())
     return ("Stores and the plan need %s %s until 31 Jan. The DC holds %s, but only %s can ship: %s expired, %s expire inside the 21-day window. "
             "%s are on trucks and %s on open orders. Packed first-expiry-first, the plan runs out on %s and is %s short by 31 Jan: %s not built (USD %s at store prices). "
-            "%s, the fastest supplier not on today's call list, delivered within %d days of the order 9 times in 10 (%d deliveries; every supplier in CrunchCo's data ships every part), so an order must go in by %s to land %s; ordered today, the first delivery is asked for %s.") % (
+            "%s, the fastest supplier not on today's call list, delivered within %d days of the order 9 times in 10 (%d deliveries; every supplier in CrunchCo's data ships every part; %d%% arrived after the date it had committed to, which is what the supplier KPI counts), so an order must go in by %s to land %s; ordered today, the first delivery is asked for %s.") % (
         _n(o["need"]), o["name"], _n(o["onHand"]), _n(o["usable"]), _n(o["expired"]), _n(o["inWindow"]), _n(o["trucks"]), _n(o["onPO"]),
-        _day(o["stop"]), _n(o["lost"]), b, _n(o["basketValue"]), o["supplierName"], o["lead"], o["leadN"], _day(o["orderBy"]), _day(o["stop"]),
+        _day(o["stop"]), _n(o["lost"]), b, _n(o["basketValue"]), o["supplierName"], o["lead"], o["leadN"], round(100 * (o.get("leadLate") or 0)), _day(o["orderBy"]), _day(o["stop"]),
         _day(o["deliveries"][0][0] if o.get("deliveries") else o["lands"]))
 
 
@@ -336,4 +342,7 @@ def refresh(mc=True):
                k.get("action"), k.get("actionAt"), k.get("actionBy"))
     # new rows (new IDs): the PartOrder cube must be built again before SCO's next KPI rerun reads it
     iris.gref("^FloorLoop").set(["cubeDirty", "FloorLoopPartOrder"], 1)
+    if mc:
+        import time
+        iris.gref("^FloorLoop").set(["cover", "at"], time.time())
     return {"parts": len(out), "first": out[0]["name"] if out else None, "stop": str(out[0]["stop"]) if out else None}

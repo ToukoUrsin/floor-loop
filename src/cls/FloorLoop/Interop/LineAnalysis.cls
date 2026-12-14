@@ -130,6 +130,8 @@ ClassMethod Chosen(context As SC.Core.BP.IssueContext)
 	if act '= "" { try { set an.statusMessage = $extract({}.%FromJSON(act).message, 1, 250) } catch { } }
 	do an.%Save()
 	do:act'="" ##class(FloorLoop.REST).PatchActed(context.uid, act)
+	// a part to order: SCO's scenario analysis run is resolved with the picked option's snapshot (its own job)
+	job ##class(FloorLoop.SAM.Order).ChooseFor(context.uid, an.actionTaken, act)
 	// SCO's completeissueworkflow marks the Issue "workflow action triggered" a few seconds after it completed this task;
 	// the success report waits for that in its own job, so this process (one job for all lines) is free for the next pick
 	job ##class(FloorLoop.Interop.LineAnalysis).Succeeded(context.uid)

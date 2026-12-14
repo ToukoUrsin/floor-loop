@@ -124,6 +124,11 @@ def build(host=""):
         if not o: continue
         f = _json.loads(o["facts"] or "{}")
         f["series"] = _json.loads(o["series"] or "{}")
+        try:
+            from . import sam
+            f["sam"] = sam.summary(o["part"])
+        except Exception:
+            f["sam"] = None
         l = _line("B-" + o["part"], "order", "today", o["title"], o["detail"], o["basketValue"], [i], [o["part"]], f,
                   "Order %s %s from %s now, in weekly deliveries; the first is due %s." % ("{:,}".format(int(o["qty"])), o["name"], o["supplierName"],
                                                                                              _date((f.get("deliveries") or [[o["lands"]]])[0][0])))
