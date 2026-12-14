@@ -169,14 +169,14 @@ def _order(l, do):
             continue
         if rule == sam.NONE:
             o["costImpact"] = round(v.get("BasketsLostUSD") or 0, 2)
-            o["supportingData"] = _cut("SCO's scenario analysis, on its own copy of SCO's data with no order: %s %s short to 31 Jan, %s of baskets not built." % (
+            o["supportingData"] = _cut("No order: %s %s short to 31 Jan, %s of baskets not built." % (
                 n(v.get("ShortUnits")), name, money_usd(v.get("BasketsLostUSD"))), 512)
         else:
             o["costImpact"] = round(v.get("OrderUSD") or 0, 2)
             short = v.get("ShortUnits") or 0
-            odds = ("; nothing short in %d%% of 200 replays with %s's own past delays" % (round(v.get("NothingShortPct") or 0), sup)) if short < 1 else ""
-            o["supportingData"] = _cut("SCO's scenario analysis, on its own copy of SCO's data with this order: %s%s. %s at CrunchCo's own purchase price." % (
-                "nothing short to 31 Jan" if short < 1 else "%s still short to 31 Jan" % n(short), odds, money_usd(v.get("OrderUSD"))), 512)
+            odds = (" (and in %d%% of 200 replays with %s's past delays)" % (round(v.get("NothingShortPct") or 0), sup)) if short < 1 else ""
+            o["supportingData"] = _cut("%s%s. %s at CrunchCo's purchase price." % (
+                "None short to 31 Jan" if short < 1 else "%s still short to 31 Jan" % n(short), odds, money_usd(v.get("OrderUSD"))), 512)
         if rec:
             o["recommended"] = 1 if rule == rec else 0
     return out
