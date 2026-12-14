@@ -435,7 +435,17 @@ ClassMethod Done(key As %String) As %Status
 	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
 	// the option the floor picked among SCO's action scenarios for this line (A, B, C); none: the recommended one
 	set option = $zconvert($extract($zstrip(body.option, "*E'A"), 1, 2), "U")
-	set r = ..CloseLine(key, by, who, note, ..Host(), option)
+	set r = ""
+	try { set r = ..CloseLine(key, by, who, note, ..Host(), option) } catch e {
+		// a busy demo machine can fail a step (a read racing SCO's own rewrite of the line): try once more, then say so plainly
+		set ^FloorLoop("doneErr") = $zdatetime($ztimestamp, 3)_" "_e.DisplayString()
+		hang 1
+		try { set r = ..CloseLine(key, by, who, note, ..Host(), option) } catch e2 {
+			set ^FloorLoop("doneErr", 2) = $zdatetime($ztimestamp, 3)_" "_e2.DisplayString()
+			set r = {"http":503, "body":{"key":(key), "busy":true, "message":"The demo server is busy and this Done did not finish. Look at the line again in a few seconds; tap Done again if it is still open."}}
+		}
+	}
+	if r.http = 503 { set %response.Status = "503 Service Unavailable"  do %response.SetHeader("Retry-After", "5") }
 	set:r.http=404 %response.Status = "404 Not Found"
 	set:r.http=400 %response.Status = "400 Bad Request"
 	set:r.http=409 %response.Status = "409 Conflict"
@@ -451,7 +461,17 @@ ClassMethod Undo(key As %String) As %Status
 	lock +^FloorLoop("closing", lk):8
 	if '$test { set %response.Status = "409 Conflict"  write {"key":(key), "busy":true, "message":"Someone is changing this line right now. Look again in a few seconds; nothing was undone by this tap."}.%ToJSON()  quit $$$OK }
 	kill ^FloorLoop("doneKey", lk)
-	try { set sc = ..Undo1(key) } catch e { lock -^FloorLoop("closing", lk)  throw e }
+	// a busy demo machine can fail a step (a read racing SCO's own rewrite of the line): try once more, then say so plainly
+	set sc = $$$OK
+	try { set sc = ..Undo1(key) } catch e {
+		set ^FloorLoop("undoErr") = $zdatetime($ztimestamp, 3)_" "_e.DisplayString()
+		hang 1
+		try { set sc = ..Undo1(key) } catch e2 {
+			set ^FloorLoop("undoErr", 2) = $zdatetime($ztimestamp, 3)_" "_e2.DisplayString()
+			set %response.Status = "503 Service Unavailable"  do %response.SetHeader("Retry-After", "5")
+			write {"key":(key), "busy":true, "message":"The demo server is busy and this Undo did not finish. Look at the line again in a few seconds and tap Undo again if it still reads done."}.%ToJSON()
+		}
+	}
 	lock -^FloorLoop("closing", lk)
 	quit sc
 }
@@ -564,10 +584,11 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 	}
 	if line.done quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 	// an option was picked but the list read here doesn't hold the line's finished analysis yet: read the list fresh once
-	if (option '= "") && '($isobject(line.analysis) && (line.analysis.status = "workflow")) {
-		set all = {}.%FromJSON(..LinesCached(host, 1, 8)), it = all.lines.%GetIterator()
-		while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l  quit } }
-		if line.done quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
+	// (SCO's own record of the analysis, not a rebuilt list: a rebuild took 30 to 60 s on a busy demo machine)
+	if (option '= "") && '($isobject(line.analysis) && (line.analysis.status = "workflow")) && $isobject(line.issues) && line.issues.%Size() {
+		set uidA = line.issues.%Get(0), idA = ""
+		&sql(SELECT ID INTO :idA FROM SC_Data.Issue WHERE uid = :uidA)
+		if 'SQLCODE { set aA = {}.%FromJSON(..AnalysisFor(idA))  set:aA.status="workflow" line.analysis = aA }
 	}
 	// the option picked among SCO's action scenarios (from the line's SCO issue analysis); none offered: no option
 	// an option SCO's analysis of this line doesn't offer is an error, not a silent switch to the recommended one
@@ -622,7 +643,7 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 	}
 	set:wf res.workflow = {"process":"FloorLoop Line Analysis", "via":"SCO completeissueworkflow", "issues":(wf)}
 	// the IRIS BI cube catches up in its own process, so the floor never waits for it
-	if 'closed && ..WasDone(key) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
+	if 'closed && ('left && total || ..WasDone(key)) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 	set ^FloorLoop("building", res.cube) = ..Now()
 	// the cube catches up in the one settle process, a few seconds after the last change (taps close together share one build)
 	do ..Kick(res.cube, 0)
@@ -730,6 +751,15 @@ ClassMethod Fingerprint(analyses As %Boolean = 1) As %String
 		set a = 0, am = ""
 		&sql(SELECT COUNT(*), MAX(ID) INTO :a, :am FROM SC_Core_Data_Internal.IssueAnalysis WHERE processName = 'FloorLoop Line Analysis' AND status = 'workflow')
 		set m = m_"|"_a_"/"_am
+		// an open line whose latest analysis failed or sat unstarted for 90 s: the list is rebuilt once a minute so lines.analysis
+		// runs it again (the heal lives in the list build; an unchanged fingerprint would leave the line "working out" for good)
+		set z = $ztimestamp, zd = +z, zs = $piece(z, ",", 2) \ 1 - 90  if zs < 0 { set zd = zd - 1, zs = zs + 86400 }
+		set cut = $zdatetime(zd_","_zs, 3), st = 0
+		&sql(SELECT COUNT(*) INTO :st FROM SC_Core_Data_Internal.IssueAnalysis a
+			WHERE a.processName = 'FloorLoop Line Analysis' AND (a.status = 'failed' OR (a.status = 'created' AND a.recordCreatedTime < :cut))
+			AND a.ID = (SELECT MAX(b.ID) FROM SC_Core_Data_Internal.IssueAnalysis b WHERE b.issueId = a.issueId AND b.processName = 'FloorLoop Line Analysis')
+			AND a.issueId IN (SELECT ID FROM SC_Data.Issue WHERE status = 'open' AND triggerObjectId %STARTSWITH 'FloorLoop'))
+		set:st m = m_"|heal"_st_"@"_($zhorolog \ 60)
 	}
 	// the hourly run rewrites the planner's tables; a rerun on the same data leaves the same sums, so the caches hold
 	set (s1, s2, s3, s4, s5, s6) = ""

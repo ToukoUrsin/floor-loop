@@ -2,17 +2,35 @@
 
 Application name: Floor Loop
 Contest: InterSystems Programming Contest: Holiday Rush Supply Chain (Open Exchange contest 50)
-Short description: CrunchCo's Office Party Trays run out of Dark Chocolate Santas on 23 Dec unless an order goes in by 15 Dec. Floor Loop finds that inside SCO, SCO's issue analysis prices the options, and Done writes the purchase order into SCO.
+Short description: Tap Done on the warehouse floor's list and SCO does the work: it closes the Issue, writes the purchase order into SC_Data and resolves its own scenario-analysis run with the option picked. Line 1: CrunchCo's Santas run out on 23 Dec unless ordered by 15 Dec.
 Demo URL: https://hk-holiday-rush-supply-ch.fly.dev
 Video: walkthrough of the live app and SCO's own screens (this one goes in the OpenExchange video field); film (1:31)
 GitHub: https://github.com/ToukoUrsin/floor-loop (public at submission)
 Ideas Portal link: https://ideas.intersystems.com/ideas/DPI-I-282
-Publish in Package Manager: yes (module.xml)
-Long description: the GitHub README (Open Exchange option "Use GitHub README as long description"). Its TL;DR, identical on Open Exchange and GitHub:
+Publish in Package Manager: yes (module.xml; published through the Open Exchange form at submission)
+Long description: the GitHub README (Open Exchange option "Use GitHub README as long description"). Its opening, identical on Open Exchange and GitHub:
 
-**TL;DR** CrunchCo's Office Party Trays run out of Dark Chocolate Santas on **Wed 23 Dec**, and the last day an order can still land in time is **Tue 15 Dec**. Floor Loop finds that inside InterSystems Supply Chain Orchestrator (SCO): it plays SCO's stock, trucks, open orders and demand plan forward to 31 Jan with the contest's 21-day shelf-life rule, raises an SCO Issue for each part the plan runs short of, and Floor Loop's issue-analysis process, run by SCO's issue analysis, prices the options. Tap **Done** and SCO's issue workflow closes the Issue and writes the purchase order into SCO's own data.
+**Tap Done on the warehouse floor's list, and InterSystems Supply Chain Orchestrator (SCO) does the work:** SCO's issue workflow closes the Issue with your note, writes the purchase order into `SC_Data.PurchaseOrder` and resolves SCO's own scenario-analysis run with the option you picked. **Undo** deletes the order and SCO reopens the same Issue.
 
-- **Line 1, the Santas:** the plan needs 18,310 until 31 Jan. The DC holds 970, but only 380 can ship (350 expired, 240 expire inside the 21-day window); 1,898 are on trucks and 5,372 on open orders, so 10,660 are missing: 2,988 baskets (USD 170,748 at store prices). Option A orders 10,680 from Harvest Hollow Nut Co. in 6 weekly deliveries (USD 34,710); Done puts that purchase order in `SC_Data.PurchaseOrder` and the page replays the plan with it: no Santas short to 31 Jan if the deliveries land on the dates asked; replayed 200 times with Harvest Hollow's own past delivery delays (each delivery late or early by a delay drawn from its past deliveries), nothing is short in 85% of runs, 62 Santas short on average.
-- **The same replay** finds Gingerbread Cookies short from Sun 3 Jan and Butter Sugar Cookies from Mon 11 Jan. The simple count (on hand + on trucks + on order against the need) says butter cookies are covered almost three times over (38,024 for 12,867); the replay finds 4,908 short, because 18,894 of the 28,294 on hand expire inside the 21-day window.
-- **Store calls:** the list calls about the orders with the fewest days left to their committed date, leaving out the ones Floor Loop's simulated odds call safe. Replayed on 2,035 past order-cases, 97.1% of the orders on that list really missed their date (days left alone: 95.1%; base rate 58.7%), and it ranks all orders better than days left alone (AUC 0.815 against 0.778).
-- **Damp air:** a dew-point model of each truck's cartons names the 7 trucks to keep wrapped in Monday's damp air (a model, not checked against real wet cartons).
+**Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
+
+**Videos:** a walkthrough of the live app and SCO's own screens (2:48, the main video) and a film (1:31); both go on YouTube at submission and their links replace this line.
+
+### For judges: three minutes
+
+1. Open the live demo. Line 1 is *Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec*. Its three options (order to 31 Jan, Christmas only, wait) were each tried by SCO's scenario analysis on its own snapshot of SCO's data; the "scenario analysis" link opens SCO's run.
+2. Keep **A** and tap **Done**. Under the line Floor Loop lists what SCO did, with the purchase order's number. Check it in SCO's own data API: `curl -u judge:floorloop https://hk-holiday-rush-supply-ch.fly.dev/api/SC/scdata/v1/purchaseorders` (its `sourceOrderId` starts with `FL-`). The Santas chart turns green.
+3. Tap **Undo**: the order is gone from SCO's data and the Issue is open again.
+4. Sign in to SCO as `judge` / `floorloop`: the [Workflow inbox](https://hk-holiday-rush-supply-ch.fly.dev/csp/sc/_DeepSee.UserPortal.Workflow.zen?$NAMESPACE=SC) has one task per open line, and Done there closes the line on the page too.
+
+### What it does that a dashboard doesn't
+
+- **The pick changes SCO's data.** An order line's Done writes an Open purchase order with one line per weekly delivery; a lot line's *Pull the lots* puts the lots on Hold in `SC_Data.ProductInventory`. Undo takes it back out.
+- **SCO prices the options.** Each option is a snapshot in SCO's scenario analysis (template `FloorLoopPartOrder`), and Done resolves the run with the picked snapshot.
+- **One list in three places.** Each line is a row on the page, a task in SCO's Workflow inbox and a QR code on the printed floor sheet. Done in one is done in all.
+- **It counts shelf life.** For Butter Sugar Cookies a stock count (on hand + trucks + open orders) says covered almost three times over (38,024 for 12,867); the day-by-day replay finds 4,908 short, because 18,894 of the 28,294 on hand expire inside the contest's 21-day window.
+
+### In numbers
+
+- **The Santas:** 970 on the shelf, only 380 can ship; 10,660 short to 31 Jan, 2,988 baskets (USD 170,748 at store prices). SCO's scenario run: *order 10,680 from Harvest Hollow* (USD 34,710) leaves 0 short, and nothing is short in 85% of 200 replays with Harvest Hollow's own past delivery delays; *Christmas only* leaves 10,060 short; *wait* 10,660.
+- **The rest of Monday's list** (41 lines, each an SCO Issue a Floor Loop KPI raised): suppliers to call, stores to warn (it ranks the risk better than days left alone: AUC 0.815 against 0.778 on 2,035 past order-cases), lots that must not ship, and trucks to keep wrapped in Monday's damp air (a dew-point model).

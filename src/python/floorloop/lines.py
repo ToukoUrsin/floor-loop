@@ -102,8 +102,15 @@ def analysis(iss):
     if a is None:
         return None
     opts = []
-    for k in range(1, a.scenarios.Count() + 1):
-        s = a.scenarios.GetAt(k)
+    try:
+        sc = a.scenarios
+        count = sc.Count() if sc is not None else 0
+    except AttributeError:
+        count = 0
+    for k in range(1, count + 1):
+        s = sc.GetAt(k)
+        if s is None:   # SCO rewrote the analysis while this read it: the next read has the whole run
+            continue
         opts.append({"n": s.optionNumber, "name": s.optionName, "description": s.description, "recommended": bool(s.recommended),
                      "cost": None if s.costImpact in ("", None) else float(s.costImpact),
                      "hours": None if s.timeImpact in ("", None) else float(s.timeImpact), "feasible": bool(s.feasibility),
