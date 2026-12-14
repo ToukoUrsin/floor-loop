@@ -10,11 +10,11 @@ Ideas Portal link: https://ideas.intersystems.com/ideas/DPI-I-282
 Publish in Package Manager: yes (module.xml; published through the Open Exchange form at submission)
 Long description: the GitHub README (Open Exchange option "Use GitHub README as long description"). Its opening, identical on Open Exchange and GitHub:
 
-**Tap Done on the warehouse floor's list, and InterSystems Supply Chain Orchestrator (SCO) does the work:** SCO's issue workflow closes the Issue with your note, writes the purchase order into `SC_Data.PurchaseOrder` and resolves SCO's own scenario-analysis run with the option you picked. **Undo** deletes the order and SCO reopens the same Issue.
+**TL;DR** **Tap Done on the warehouse floor's list, and InterSystems Supply Chain Orchestrator (SCO) does the work:** SCO's issue workflow closes the Issue with your note, writes the purchase order into `SC_Data.PurchaseOrder` and resolves SCO's own scenario-analysis run with the option you picked. **Undo** deletes the order and SCO reopens the same Issue.
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
-**Videos:** a walkthrough of the live app and SCO's own screens (2:48, the main video) and a film (1:31); both go on YouTube at submission and their links replace this line.
+**Videos:** a walkthrough of the live app and SCO's own screens (2:42, the main video) and a film (1:31); both go on YouTube at submission and their links replace this line.
 
 ### For judges: three minutes
 

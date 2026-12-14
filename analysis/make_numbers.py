@@ -112,6 +112,11 @@ if late:
     f = late["facts"]
     numbers["lateOrders"] = {"pastDate": f["orders"], "shipFromStockToday": f["fromStock"], "confirmDelivery": f["confirm"],
                              "onTheRoad": f["onRoad"], "atStakeUSD": round(late["atStake"], 2)}
+# the lot the film and the README check: a Peppermint Bark lot inside the 21-day window, and the lot to ship instead
+lx = get("/lot/b271d9a8")
+numbers["lotExample"] = {"lot": lx.get("lot"), "item": lx.get("itemName"), "expires": lx.get("expires"), "daysLeft": lx.get("daysLeft"),
+                         "verdict": lx.get("verdict"), "takeInstead": (lx.get("takeInstead") or {}).get("lot"),
+                         "takeInsteadExpires": (lx.get("takeInstead") or {}).get("expires")}
 for p in (os.path.join(ROOT, "numbers.json"), os.path.join(ROOT, "web", "numbers.json")):
     json.dump(numbers, open(p, "w"), indent=2)
 

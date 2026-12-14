@@ -1,6 +1,6 @@
 # Floor Loop
 
-**Tap Done on the warehouse floor's list, and InterSystems Supply Chain Orchestrator (SCO) does the work:** SCO's issue workflow closes the Issue with your note, writes the purchase order into `SC_Data.PurchaseOrder` and resolves SCO's own scenario-analysis run with the option you picked. **Undo** deletes the order and SCO reopens the same Issue.
+**TL;DR** **Tap Done on the warehouse floor's list, and InterSystems Supply Chain Orchestrator (SCO) does the work:** SCO's issue workflow closes the Issue with your note, writes the purchase order into `SC_Data.PurchaseOrder` and resolves SCO's own scenario-analysis run with the option you picked. **Undo** deletes the order and SCO reopens the same Issue.
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
@@ -57,6 +57,9 @@ The contest dataset is CrunchCo's distribution center in Harrisburg PA on Friday
 
 Floor Loop answers with one numbered list. Today's calls and floor work come first, then Monday:
 
+<details><summary>Every kind of line, what the floor does and how Floor Loop decides</summary>
+
+
 | Line | What the floor does | How Floor Loop decides |
 |---|---|---|
 | **Order a part** (3 parts) | Order the part before the last day an order can land; Done raises the purchase order in SCO | Day by day to 31 Jan, per part: open store orders on their committed ship day (they wait if short) and the demand plan spread over its days, netted of the store orders already booked in each plan period (a planned basket can wait 3 days for its parts, then it is not built), exploded through the BOM. Stock is used first-expiry-first, and a lot counts only while it has more than 21 days of shelf life (task 2's rule). Trucks on the road arrive at their ETA, open purchase orders on their requested date; new stock gets the longest shelf life any lot of that part has today. The order goes to the supplier with the shortest 90th-percentile order-to-dock time in CrunchCo's past deliveries that is not on today's call list, in weekly deliveries matched to the shortfall. Floor Loop's own orders are left out of the line and counted in the "after" replay. The order is then replayed 200 times, each delivery shifted by a delay drawn from that supplier's past deliveries (actual minus requested arrival in `SC_Data.SupplyShipment`), for the odds of nothing short. |
@@ -70,6 +73,8 @@ Floor Loop answers with one numbered list. Today's calls and floor work come fir
 Every line shows the money at stake: for a part line, the baskets the plan can't build, at store prices (a basket short of two parts counts on both lines, so part lines overlap and are never added up); late cargo and store orders waiting for a short part at purchase price (from SCO's purchase order lines), store order value (for late orders: those to ship now or to confirm), stock at purchase price. Within each part the biggest money comes first; supplier calls about a part the DC is short of come before the rest.
 
 Why the dew point and not "humidity above 80%": water only forms where the cartons are colder than the dew point of the dock air. That is **7** of the 62 trucks still on the road (shipped, due from Fri 11 Dec 09:00 on), all due Monday, by 1.3 to 2.4 °C. A rule on outdoor relative humidity at each truck's arrival hour flags **15**: the same 7, plus 8 arriving Friday 09:00 in humid air whose cartons are 0.1 to 1.0 °C warmer than its dew point. On Monday the two agree, and on this data the 7 are exactly the trucks that arrive in Monday's damp spell; what the dew point adds is how long to keep each load wrapped (the margin and wrap hours on each line), and a quiet alarm on humid days that are not cold enough to wet a carton. Carton temperatures come from a heat model over the route's hourly weather, not from sensors.
+
+</details>
 
 ## Contest tasks
 
@@ -175,6 +180,9 @@ The Weather Feed has a **Live** setting. Off (the default) it loads the hourly O
 
 ## REST API
 
+<details><summary>Every endpoint</summary>
+
+
 Base path `/api/floorloop`, JSON unless noted.
 
 | Method | Path | Returns |
@@ -201,6 +209,8 @@ Base path `/api/floorloop`, JSON unless noted.
 
 `GET /01/<GTIN>/10/<lot>` (GS1 Digital Link) redirects a phone to the lot's verdict page, or returns JSON with `Accept: application/json`.
 
+</details>
+
 ## Bonus table
 
 | Bonus Title | Proof | Added |
@@ -215,6 +225,9 @@ Base path `/api/floorloop`, JSON unless noted.
 
 ## Project layout
 
+<details><summary>The folders</summary>
+
+
 ```
 src/cls/FloorLoop/     ObjectScript: REST API, FEFO, GS1, cubes, BI dashboard and PDF, setup, production items
 src/python/floorloop/  Embedded Python: loader, weather, condensation, damp air, suppliers, promise odds, money, list, PDF
@@ -223,6 +236,8 @@ web/                   The page, the phone page and the BI page (static, served 
 analysis/              Backtest and the script that writes numbers.json
 fly/                   How the online demo runs on one small Fly.io machine
 ```
+
+</details>
 
 ## Credits and licence
 
