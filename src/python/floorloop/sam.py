@@ -148,8 +148,17 @@ def _M():
     minutes: one run asks for it 12 times. The floor's own orders are left out, as in the line's numbers."""
     key = (_g().get(["actedN"]), _g().get(["cover", "at"]))
     if _model["M"] is None or _model["key"] != key or time.time() - _model["t"] > 300:
+        c0, t0 = time.process_time(), time.time()
         _model.update(M=cover._load(cover.asof()), key=key, t=time.time())
+        _prof("sam.loadModel", c0, t0)
     return _model["M"]
+
+
+def _prof(step, c0, t0):
+    try:
+        iris.cls("FloorLoop.Util").ProfAdd(step, int((time.process_time() - c0) * 1000), time.time() - t0)
+    except Exception:
+        pass
 
 
 def measure(mode, orderUid, productId, supplierId, snapshot):
@@ -157,6 +166,7 @@ def measure(mode, orderUid, productId, supplierId, snapshot):
     k = (snapshot.uid, orderUid)
     if k in _memo:
         return _memo[k]
+    c0, t0 = time.process_time(), time.time()
     M, today = _M(), cover.asof()
     extra, dl = [], []
     if orderUid and orderUid != "-":
@@ -178,6 +188,7 @@ def measure(mode, orderUid, productId, supplierId, snapshot):
     if len(_memo) > 200:
         _memo.clear()
     _memo[k] = r
+    _prof("sam.measure", c0, t0)
     return r
 
 

@@ -114,8 +114,14 @@ return A.undo_all()
 
 ClassMethod Facts(uid As %String) As %String [ Language = python ]
 {
-import floorloop.analysis as A
-return A.analyse(uid)
+import time, iris, floorloop.analysis as A
+c0, t0 = time.process_time(), time.time()
+r = A.analyse(uid)
+try:
+    iris.cls("FloorLoop.Util").ProfAdd("bpl.facts", int((time.process_time() - c0) * 1000), time.time() - t0)
+except Exception:
+    pass
+return r
 }
 
 /// The floor picked an option (Done, or a reset that cancels the task with no option): record it and let SCO close the Issue.

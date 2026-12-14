@@ -191,7 +191,8 @@ ClassMethod PatchDone(key As %String, fpBefore As %String, sco As %DynamicObject
 						}
 						set ok = 1  quit
 					}
-					set same = done && ($listget(c, 1) = fpBefore)
+					// an Undo: the patched list is the list (the line open, its options being worked out); the next change rebuilds it
+					set same = $select(done:($listget(c, 1) = fpBefore), 1:($listget(c, 1) '= ""))
 					set:ok ^FloorLoop("linesCache", host) = $listbuild($select(same:..CacheFP(), 1:""), all.%ToJSON())
 				}
 			} catch { set ok = 0 }
@@ -262,7 +263,8 @@ ClassMethod LinesCached(host As %String, fresh As %Boolean = 0, wait As %Integer
 	// a reset is rebuilding every Issue (about a minute): the last whole list until it is done
 	if $data(^FloorLoop("resetting")) && ($zhorolog - ^FloorLoop("resetting") < 400) && ($listget(c, 2) '= "") quit $listget(c, 2)
 	if 'fresh && ($listget(c, 2) '= "") { job ##class(FloorLoop.REST).WarmLines(host)  quit $listget(c, 2) }
-	lock +^FloorLoop("linesBuild", host):wait
+	// one list build at a time on the whole machine (a build takes the one CPU for seconds); another host's list comes from it
+	lock +^FloorLoop("linesBuildAll"):wait
 	set ok = $test
 	// waited long enough for another process's rebuild: the last list (a moment behind) rather than another rebuild
 	if 'ok { set c = $get(^FloorLoop("linesCache", host))  quit:$listget(c, 2)'="" $listget(c, 2) }
@@ -271,13 +273,21 @@ ClassMethod LinesCached(host As %String, fresh As %Boolean = 0, wait As %Integer
 		set fp = ..CacheFP(), c = $get(^FloorLoop("linesCache", host))
 		if ($listget(c, 1) = fp) && ($listget(c, 2) '= "") { set json = $listget(c, 2) }
 		else {
-			set json = ..LinesJSON(host), c2 = $get(^FloorLoop("linesCache", host))
+			// another host's list built on the same data is this list with this host in the QR links: no second build
+			set json = "", o = ""
+			for { set o = $order(^FloorLoop("linesCache", o), 1, oc)  quit:o=""  if (o '= host) && ($listget(oc, 1) = fp) && ($listget(oc, 2) '= "") { set json = $replace($listget(oc, 2), """url"": """_o_"/floorloop/m.html#l=", """url"": """_host_"/floorloop/m.html#l=")  quit } }
+			if json = "" {
+				set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
+				set json = ..LinesJSON(host)
+				do ##class(FloorLoop.Util).Prof("lines.build", pc, pt)
+			}
+			set c2 = $get(^FloorLoop("linesCache", host))
 			// a Done patched the list while this one was being built: keep the patched list (the next read rebuilds)
 			if (c2 '= c) && ($listget(c2, 2) '= "") { set json = $listget(c2, 2) }
 			else { set ^FloorLoop("linesCache", host) = $listbuild(fp, json) }
 		}
-	} catch e { lock:ok -^FloorLoop("linesBuild", host)  throw e }
-	lock:ok -^FloorLoop("linesBuild", host)
+	} catch e { lock:ok -^FloorLoop("linesBuildAll")  throw e }
+	lock:ok -^FloorLoop("linesBuildAll")
 	quit json
 }
 
@@ -324,7 +334,10 @@ ClassMethod ReAnalyse(uid As %String)
 		&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
 		quit:SQLCODE
 		do ##class(%SQL.Statement).%ExecDirect(, "UPDATE SC_Data.Issue SET processName = ? WHERE ID = ?", proc, id)
+		set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
 		set r = ##class(SC.Core.API.KPI.IssueApiImpl).RunIssueAnalysis(uid, {"processName":(proc)}, .code)
+		do ##class(FloorLoop.Util).Prof("reanalyse.run", pc, pt)
+		set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
 		for i=1:1:60 {
 			hang 1
 			set st = ""
@@ -332,6 +345,7 @@ ClassMethod ReAnalyse(uid As %String)
 			quit:st="workflow"
 			do ##class(SC.Core.Tasks.CheckIssueAnalysisStatus).%New().OnTask()
 		}
+		do ##class(FloorLoop.Util).Prof("reanalyse.wait", pc, pt)
 		do ..MarkStale()
 	} catch e { set ^FloorLoop("reAnalyseErr") = e.DisplayString() }
 }
@@ -355,13 +369,15 @@ ClassMethod Settle()
 			set at = $get(^FloorLoop("settleAt")), undo = $get(^FloorLoop("settleUndo"))
 			kill ^FloorLoop("settleUndo")
 			if undo {
-				try { do ##class(FloorLoop.Setup).Cover(0) } catch { }
-				try { do ##class(FloorLoop.Setup).RaiseIssues(0) } catch { }
-				try { do ##class(FloorLoop.Interop.Tasks).OpenAll() } catch { }
+				set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog  try { do ##class(FloorLoop.Setup).Cover(0) } catch { }  do ##class(FloorLoop.Util).Prof("settle.cover", pc, pt)
+				set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog  try { do ##class(FloorLoop.Setup).RaiseIssues(0) } catch { }  do ##class(FloorLoop.Util).Prof("settle.raiseIssues", pc, pt)
+				set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog  try { do ##class(FloorLoop.Interop.Tasks).OpenAll() } catch { }  do ##class(FloorLoop.Util).Prof("settle.openAll", pc, pt)
 			} else {
 				lock +^FloorLoop("cubeKpi"):120
 				set ok = $test
+				set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
 				set c = "" for { set c = $order(^FloorLoop("cubeDirty", c))  quit:c=""  kill ^FloorLoop("cubeDirty", c)  try { do ##class(%DeepSee.Utils).%BuildCube(c, 0, 0) } catch { }  kill ^FloorLoop("building", c) }
+				do ##class(FloorLoop.Util).Prof("settle.cubes", pc, pt)
 				lock:ok -^FloorLoop("cubeKpi")
 			}
 			set ^FloorLoop("dashCache", "fp") = ""
@@ -436,6 +452,7 @@ ClassMethod Done(key As %String) As %Status
 	// the option the floor picked among SCO's action scenarios for this line (A, B, C); none: the recommended one
 	set option = $zconvert($extract($zstrip(body.option, "*E'A"), 1, 2), "U")
 	set r = ""
+	set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
 	try { set r = ..CloseLine(key, by, who, note, ..Host(), option) } catch e {
 		// a busy demo machine can fail a step (a read racing SCO's own rewrite of the line): try once more, then say so plainly
 		set ^FloorLoop("doneErr") = $zdatetime($ztimestamp, 3)_" "_e.DisplayString()
@@ -445,6 +462,7 @@ ClassMethod Done(key As %String) As %Status
 			set r = {"http":503, "body":{"key":(key), "busy":true, "message":"The demo server is busy and this Done did not finish. Look at the line again in a few seconds; tap Done again if it is still open."}}
 		}
 	}
+	do ##class(FloorLoop.Util).Prof("http.done", pc, pt)
 	if r.http = 503 { set %response.Status = "503 Service Unavailable"  do %response.SetHeader("Retry-After", "5") }
 	set:r.http=404 %response.Status = "404 Not Found"
 	set:r.http=400 %response.Status = "400 Bad Request"
@@ -462,7 +480,7 @@ ClassMethod Undo(key As %String) As %Status
 	if '$test { set %response.Status = "409 Conflict"  write {"key":(key), "busy":true, "message":"Someone is changing this line right now. Look again in a few seconds; nothing was undone by this tap."}.%ToJSON()  quit $$$OK }
 	kill ^FloorLoop("doneKey", lk)
 	// a busy demo machine can fail a step (a read racing SCO's own rewrite of the line): try once more, then say so plainly
-	set sc = $$$OK
+	set sc = $$$OK, pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
 	try { set sc = ..Undo1(key) } catch e {
 		set ^FloorLoop("undoErr") = $zdatetime($ztimestamp, 3)_" "_e.DisplayString()
 		hang 1
@@ -472,6 +490,7 @@ ClassMethod Undo(key As %String) As %Status
 			write {"key":(key), "busy":true, "message":"The demo server is busy and this Undo did not finish. Look at the line again in a few seconds and tap Undo again if it still reads done."}.%ToJSON()
 		}
 	}
+	do ##class(FloorLoop.Util).Prof("http.undo", pc, pt)
 	lock -^FloorLoop("closing", lk)
 	quit sc
 }
@@ -686,7 +705,9 @@ ClassMethod Pick(line As %DynamicObject, option As %String) As %DynamicObject
 /// SCO's process closes the Issue right after; then the floor's time and name go on it, as for the Issues closed directly.
 ClassMethod CompleteOption(uid As %String, option As %String, comment As %String, at As %String = "", user As %String = "")
 {
+	set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
 	set r = ##class(SC.Core.API.KPI.IssueApiImpl).CompleteWorkflow(uid, {"selectedOption":(option), "comment":(comment)}, .code)
+	do ##class(FloorLoop.Util).Prof("done.completeWorkflow", pc, pt)
 	set ^FloorLoop("completeLog", uid) = $listbuild($zdatetime($ztimestamp, 3, 1, 3), option, $get(code), $select($isobject(r):r.%ToJSON(), 1:r))
 	if $get(code)'=200 { kill ^FloorLoop("completing", uid)  quit }
 	for k=1:1:600 {
@@ -795,6 +816,7 @@ ClassMethod DashboardJSON(fresh As %Boolean = 0) As %String
 		set fp = ..Fingerprint(), last = $get(^FloorLoop("dashCache", "json"))
 		if (fp = $get(^FloorLoop("dashCache", "fp"))) && (last '= "") { set json = last }
 		else {
+			set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
 			set out = {}, prev = $select(last'="":{}.%FromJSON(last), 1:{})
 			for name = "FloorLoopPartsToOrder","FloorLoopSupplierOnTime","FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopLateToShip","FloorLoopRevenue" {
 				set exp = $case(name, "FloorLoopSupplierLate":"supplier", "FloorLoopSupplierOnTime":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"")
@@ -809,6 +831,7 @@ ClassMethod DashboardJSON(fresh As %Boolean = 0) As %String
 			set out.lastSession = $get(^FloorLoop("lastSession"))
 			set out.weatherSource = $get(^FloorLoop("weatherSource"))
 			set json = out.%ToJSON(), ^FloorLoop("dashCache", "json") = json, ^FloorLoop("dashCache", "fp") = fp
+			do ##class(FloorLoop.Util).Prof("dashboard.kpis", pc, pt)
 		}
 	} catch e { lock:ok -^FloorLoop("dashBuild")  throw e }
 	lock:ok -^FloorLoop("dashBuild")
@@ -996,7 +1019,9 @@ ClassMethod PrintBuild(kind As %String, a As %String, b As %String = "") As %Lis
 		if ($listget(c, 1) '= ..Fingerprint(0)) || '##class(%File).Exists($listget(c, 2)) {
 			for i=1:1:25 { quit:'..Building()  hang 1 }
 			set fp = ..Fingerprint(0), stale = ..Building()
+			set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
 			set data = $select(kind="dash":##class(FloorLoop.BI.Print).Data(a), 1:##class(FloorLoop.BI.Print).Report(a, b))
+			do ##class(FloorLoop.Util).Prof("print.data."_kind, pc, pt)
 			if data.error '= "" { set c = $listbuild("", "", data.%ToJSON()), ^FloorLoop("printErr", h) = c }
 			else {
 				// one file per layout: a request still sending the last one is not cut off

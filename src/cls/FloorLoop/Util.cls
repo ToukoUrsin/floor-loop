@@ -197,4 +197,31 @@ ClassMethod Pending(obj As %String) As %Boolean
 	&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE impactedObjectId = :obj AND triggerObjectId %STARTSWITH 'FloorLoop' AND status IN ('workflow', 'open'))
 	quit (SQLCODE = 0) && (n > 0)
 }
+
+/// CPU milliseconds this process has used (user + system); 0 where the platform does not say.
+ClassMethod CPU() As %Integer
+{
+	set r = 0
+	try { set c = $system.Process.GetCPUTime(), r = $piece(c, ",", 1) + $piece(c, ",", 2) } catch { }
+	quit r
+}
+
+/// Adds one timed step to ^FloorLoop("prof", step) = $lb(count, CPU ms, wall s): where the demo machine's CPU goes.
+ClassMethod Prof(step As %String, c0 As %Integer, t0 As %Numeric)
+{
+	try {
+		set p = $get(^FloorLoop("prof", step))
+		set ^FloorLoop("prof", step) = $listbuild($listget(p, 1) + 1, $listget(p, 2) + (..CPU() - c0), $listget(p, 3) + ($zhorolog - t0))
+	} catch { }
+}
+
+/// One timed step from Python: CPU and wall milliseconds measured there.
+ClassMethod ProfAdd(step As %String, cpu As %Integer, wall As %Numeric)
+{
+	try {
+		set p = $get(^FloorLoop("prof", step))
+		set ^FloorLoop("prof", step) = $listbuild($listget(p, 1) + 1, $listget(p, 2) + cpu, $listget(p, 3) + wall)
+	} catch { }
+}
+
 }
