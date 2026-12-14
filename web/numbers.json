@@ -429,6 +429,21 @@
     "FloorLoopLotsToPull": 62,
     "FloorLoopPromisesAtRisk": 29
   },
+  "delayBacktest": {
+    "shipments": 2182,
+    "predictedOnTime": 85.1,
+    "observedOnTime": 86.7,
+    "brierOwn": 0.1031,
+    "brierPooled": 0.116,
+    "brierOnTime": 0.1329,
+    "within3Predicted": 97.3,
+    "within3Observed": 94.8,
+    "harvestHollow": {
+      "predicted": 0.938,
+      "observed": 0.931,
+      "n": 349
+    }
+  },
   "listLines": 41,
   "parts": [
     {
@@ -457,6 +472,9 @@
       "leadN": 259,
       "xmasQty": 600,
       "life": 49,
+      "runs": 200,
+      "pOk": 0.85,
+      "expShortWithOrder": 62,
       "key": "B-PART008",
       "title": "Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec",
       "deliveries": [
@@ -514,6 +532,9 @@
       "leadN": 259,
       "xmasQty": 0,
       "life": 47,
+      "runs": 200,
+      "pOk": 0.92,
+      "expShortWithOrder": 17,
       "key": "B-PART004",
       "title": "Order Gingerbread Cookies (10 ct) by Sat 26 Dec: Office Party Sharing Trays stop Sun 3 Jan",
       "deliveries": [
@@ -567,6 +588,9 @@
       "leadN": 259,
       "xmasQty": 0,
       "life": 39,
+      "runs": 200,
+      "pOk": 0.91,
+      "expShortWithOrder": 20,
       "key": "B-PART003",
       "title": "Order Butter Sugar Cookies (12 ct) by Sun 3 Jan: Office Party Sharing Trays stop Mon 11 Jan",
       "deliveries": [
@@ -608,6 +632,9 @@
     "supplier": "Harvest Hollow Nut Co.",
     "leadDaysP90": 8,
     "leadDeliveries": 259,
+    "delayRuns": 200,
+    "pNothingShortWithDelays": 0.85,
+    "avgShortWithDelays": 62,
     "basketsNotBuilt": 2988,
     "baskets": {
       "Office Party Sharing Tray": 1697,
@@ -635,6 +662,71 @@
         "usd": 170748
       }
     ]
+  },
+  "scenario": {
+    "Dark Chocolate Santas": {
+      "key": "B-PART008",
+      "recommended": "FLOrderToJan31",
+      "status": "Complete",
+      "options": {
+        "FLOrderToJan31": {
+          "shortUnits": 0,
+          "basketsLostUSD": 0,
+          "orderUSD": 34710,
+          "nothingShortPct": 85
+        },
+        "FLOrderChristmasOnly": {
+          "shortUnits": 10060,
+          "basketsLostUSD": 161072,
+          "orderUSD": 1950,
+          "nothingShortPct": 0
+        },
+        "FLOrderNothing": {
+          "shortUnits": 10660,
+          "basketsLostUSD": 170748,
+          "orderUSD": 0,
+          "nothingShortPct": 0
+        }
+      }
+    },
+    "Gingerbread Cookies (10 ct)": {
+      "key": "B-PART004",
+      "recommended": "FLOrderToJan31",
+      "status": "Complete",
+      "options": {
+        "FLOrderToJan31": {
+          "shortUnits": 0,
+          "basketsLostUSD": 0,
+          "orderUSD": 21420,
+          "nothingShortPct": 92
+        },
+        "FLOrderNothing": {
+          "shortUnits": 4724,
+          "basketsLostUSD": 113032,
+          "orderUSD": 0,
+          "nothingShortPct": 0
+        }
+      }
+    },
+    "Butter Sugar Cookies (12 ct)": {
+      "key": "B-PART003",
+      "recommended": "FLOrderToJan31",
+      "status": "Complete",
+      "options": {
+        "FLOrderToJan31": {
+          "shortUnits": 0,
+          "basketsLostUSD": 0,
+          "orderUSD": 20910,
+          "nothingShortPct": 91
+        },
+        "FLOrderNothing": {
+          "shortUnits": 4908,
+          "basketsLostUSD": 102054,
+          "orderUSD": 0,
+          "nothingShortPct": 0
+        }
+      }
+    }
   },
   "supplierLine": {
     "key": "C-SUP-0002",
