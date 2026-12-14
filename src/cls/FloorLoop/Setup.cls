@@ -5,7 +5,7 @@
 Class FloorLoop.Setup
 {
 
-Parameter KPIS = "FloorLoopPartsToOrder,FloorLoopSupplierLate,FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopRHAlarmTrucks,FloorLoopLotsToPull,FloorLoopExpiringPct,FloorLoopPromisesAtRisk,FloorLoopLateOrders,FloorLoopLateToShip,FloorLoopRevenue";
+Parameter KPIS = "FloorLoopPartsToOrder,FloorLoopSupplierOnTime,FloorLoopSupplierLate,FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopRHAlarmTrucks,FloorLoopLotsToPull,FloorLoopExpiringPct,FloorLoopPromisesAtRisk,FloorLoopLateOrders,FloorLoopLateToShip,FloorLoopRevenue";
 
 Parameter ISSUEKPIS = "FloorLoopPartsToOrder,FloorLoopSuppliersToCall,FloorLoopDampAir,FloorLoopTrucksToHold,FloorLoopLotsToPull,FloorLoopPromisesAtRisk,FloorLoopLateToShip";
 

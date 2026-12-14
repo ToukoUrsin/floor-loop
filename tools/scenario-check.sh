@@ -4,6 +4,7 @@
 # picked option's snapshot and SCO calls FloorLoop.SAM.Applied), Undo (a new run). Prints a log.
 # usage: tools/scenario-check.sh   (from the repo root; Docker with Compose, curl, python3)
 set -uo pipefail
+rm -rf webgateway/durable     # the web gateway's state from an earlier run makes it refuse to start
 T=${TMPDIR:-/tmp}; export T
 B=${FLOORLOOP_URL:-http://localhost:52773}
 A=$B/api/floorloop

@@ -766,8 +766,8 @@ ClassMethod DashboardJSON(fresh As %Boolean = 0) As %String
 		if (fp = $get(^FloorLoop("dashCache", "fp"))) && (last '= "") { set json = last }
 		else {
 			set out = {}, prev = $select(last'="":{}.%FromJSON(last), 1:{})
-			for name = "FloorLoopPartsToOrder","FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopLateToShip","FloorLoopRevenue" {
-				set exp = $case(name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"")
+			for name = "FloorLoopPartsToOrder","FloorLoopSupplierOnTime","FloorLoopSupplierLate","FloorLoopSuppliersToCall","FloorLoopDampAir","FloorLoopTrucksToHold","FloorLoopRHAlarmTrucks","FloorLoopLotsToPull","FloorLoopExpiringPct","FloorLoopPromisesAtRisk","FloorLoopLateOrders","FloorLoopLateToShip","FloorLoopRevenue" {
+				set exp = $case(name, "FloorLoopSupplierLate":"supplier", "FloorLoopSupplierOnTime":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"")
 				set v = ..KpiValue(name, exp)
 				// SCO's KPI API now and then fails on a read (an <INVALID OREF> inside SCO): ask once more, else keep the last value
 				if $isobject(v) && (v.error '= "") { hang 0.3  set v = ..KpiValue(name, exp) }
@@ -808,9 +808,9 @@ ClassMethod KPI(name As %String) As %Status
 	// a filter this API doesn't have (a region, a date range) is an error, never silently ignored
 	set q = "", bad = ""
 	for { set q = $order(%request.Data(q))  quit:q=""  set:q'="expandDimension" bad = bad_$select(bad="":"", 1:", ")_q }
-	if bad '= "" { set %response.Status = "400 Bad Request"  write {"error":"unknown parameter", "parameters":(bad), "message":("The KPI API takes only expandDimension (for "_r.name_": "_$case(r.name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"none")_"). The data is CrunchCo's one DC in Harrisburg PA; there is no "_bad_" to filter on.")}.%ToJSON()  quit $$$OK }
+	if bad '= "" { set %response.Status = "400 Bad Request"  write {"error":"unknown parameter", "parameters":(bad), "message":("The KPI API takes only expandDimension (for "_r.name_": "_$case(r.name, "FloorLoopSupplierLate":"supplier", "FloorLoopSupplierOnTime":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :"none")_"). The data is CrunchCo's one DC in Harrisburg PA; there is no "_bad_" to filter on.")}.%ToJSON()  quit $$$OK }
 	// a KPI that is read per supplier or per product comes broken down, as on the dashboard, unless the caller asks otherwise
-	set exp = $get(%request.Data("expandDimension",1), $case(r.name, "FloorLoopSupplierLate":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :""))
+	set exp = $get(%request.Data("expandDimension",1), $case(r.name, "FloorLoopSupplierLate":"supplier", "FloorLoopSupplierOnTime":"supplier", "FloorLoopRevenue":"product", "FloorLoopExpiringPct":"product", :""))
 	set v = ..KpiValue(r.name, exp)
 	if $isobject(v) && (v.error '= "") { hang 0.3  set v = ..KpiValue(r.name, exp) }
 	if $isobject(v) && (r.name '= name) do v.%Set("readAs", r.name)

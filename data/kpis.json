@@ -26,6 +26,34 @@
   }
  },
  {
+  "name": "FloorLoopSupplierOnTime",
+  "label": "On-time deliveries by supplier (%)",
+  "description": "Share of delivered supply shipments that arrived on or before the committed date, per supplier (purchase order commitment). Task 1 of the contest.",
+  "type": "DeepSee",
+  "baseObject": "SupplyShipment",
+  "status": "Active",
+  "watchingThreshold": 65,
+  "warningThreshold": 60,
+  "issueKpi": false,
+  "deepseeKpiSpec": {
+   "cube": "FloorLoopSupplier",
+   "valueType": "percentage",
+   "kpiConditions": [
+    "[OnTime].[H1].[OnTime].&[On time]"
+   ],
+   "baseConditions": [
+    "[Delivered].[H1].[Delivered].&[Yes]"
+   ],
+   "kpiDimensions": [
+    {
+     "name": "supplier",
+     "label": "Supplier",
+     "cubeDimension": "[Supplier].[H1].[Supplier]"
+    }
+   ]
+  }
+ },
+ {
   "name": "FloorLoopSupplierLate",
   "label": "Late deliveries by supplier (%)",
   "description": "Share of delivered supply shipments that arrived after the committed date, per supplier (purchase order commitment).",

@@ -312,9 +312,9 @@ def detail(o):
     b = "; ".join("%s %s" % (_n(q), k) for k, q in o["baskets"].items())
     return ("Stores and the plan need %s %s until 31 Jan. The DC holds %s, but only %s can ship: %s expired, %s expire inside the 21-day window. "
             "%s are on trucks and %s on open orders. Packed first-expiry-first, the plan runs out on %s and is %s short by 31 Jan: %s not built (USD %s at store prices). "
-            "%s, the fastest supplier not on today's call list, delivered within %d days of the order 9 times in 10 (%d deliveries; every supplier in CrunchCo's data ships every part; %d%% arrived after the date it had committed to, which is what the supplier KPI counts), so an order must go in by %s to land %s; ordered today, the first delivery is asked for %s.") % (
+            "%s, the fastest supplier not on today's call list, delivered within %d days of the order 9 times in 10 (%d deliveries; every supplier in CrunchCo's data ships every part; %.1f%% arrived after the date it had committed to, which is what the supplier KPI counts), so an order must go in by %s to land %s; ordered today, the first delivery is asked for %s.") % (
         _n(o["need"]), o["name"], _n(o["onHand"]), _n(o["usable"]), _n(o["expired"]), _n(o["inWindow"]), _n(o["trucks"]), _n(o["onPO"]),
-        _day(o["stop"]), _n(o["lost"]), b, _n(o["basketValue"]), o["supplierName"], o["lead"], o["leadN"], round(100 * (o.get("leadLate") or 0)), _day(o["orderBy"]), _day(o["stop"]),
+        _day(o["stop"]), _n(o["lost"]), b, _n(o["basketValue"]), o["supplierName"], o["lead"], o["leadN"], 100 * (o.get("leadLate") or 0), _day(o["orderBy"]), _day(o["stop"]),
         _day(o["deliveries"][0][0] if o.get("deliveries") else o["lands"]))
 
 
