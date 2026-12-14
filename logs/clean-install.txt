@@ -1,11 +1,10 @@
-== commit ac501ca, 2026-12-13T14:59:47Z, Linux x86_64, 10 cores
-== files: 101; csv files in the repo: 0
+== commit d683cff, 2026-12-14T07:55:48Z, Linux x86_64, 4 cores
+== files: 111; csv files in the repo: 0
 == docker compose up -d --build
-   built without cache in 135 s
-   built and started in 136 s
+   built and started in 180 s
 == wait for Floor Loop
 {"ok":true,"openIssues":107,"asOf":"2026-12-11"}
-   up after 143 s
+   up after 183 s
 == Verify()
 
 Node: iris, Instance: IRIS
@@ -23,6 +22,7 @@ SC>
   ok    IRIS BI cube FloorLoopPromise: 3620 facts
   ok    IRIS BI cube FloorLoopRevenue: 7161 facts
   ok    SCO Business KPI FloorLoopPartsToOrder = 3
+  ok    SCO Business KPI FloorLoopSupplierOnTime = 60 (994 of 1667, 59.6%; SCO rounds the share up)
   ok    SCO Business KPI FloorLoopSupplierLate = 41 (673 of 1667, 40.4%; SCO rounds the share up)
   ok    SCO Business KPI FloorLoopSuppliersToCall = 4
   ok    SCO Business KPI FloorLoopDampAir = 1
@@ -34,7 +34,9 @@ SC>
   ok    SCO Business KPI FloorLoopLateOrders = 89
   ok    SCO Business KPI FloorLoopLateToShip = 1
   ok    SCO Business KPI FloorLoopRevenue = 361968.39
-  ok    SCO issue analyses by FloorLoop.Interop.LineAnalysis: 41 lines wait for the floor's pick, 0 done, 0 queued (the first run takes about a minute)
+  ok    SCO issue analyses by FloorLoop.Interop.LineAnalysis: 15 lines wait for the floor's pick, 0 done, 26 queued (the first run takes about a minute)
+  ok    SCO scenario analysis template FloorLoopPartOrder (3 options, 4 impacts, rule FloorLoop.SAM.Rule)
+  ok    SCO scenario analysis runs of FloorLoopPartOrder: 3 finished, 0 running, for 3 parts to order
   ok    open SCO Issues raised by FloorLoopPartsToOrder: 3
   ok    open SCO Issues raised by FloorLoopSuppliersToCall: 4
   ok    open SCO Issues raised by FloorLoopDampAir: 1
@@ -66,8 +68,8 @@ SC>
 {"found":true,"lot":"b271d9a8","uid":"b271d9a8-01cf-4d66-9bd3-0adbbcc15ae0","item":"PART002","itemName":"Peppermint Bark (8 oz)","expires":"2026-12-15","daysLeft":4,"quantity":2239,"band":"Within 3 weeks","windowDays":21,"ship":0,"verdict":"DON'T SHIP","takeInstead":{"uid":"1c9129bd-4003-4e36-a232-4
 == line 1 (Dark Chocolate Santas): Done with option A
    SCO issue analysis: workflow 10660 Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec
-{"note":"order placed for the part the plan runs short of (SCO option A)","cube":"FloorLoopPartOrder","key":"B-PART008","kind":"order","title":"Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec","issues":["01D60DC4-F706-11F1-9862-1A3163D5256F"],"option":{"n":"A","name":"Order 10,680 from Harvest Hollow","recommended":1,"noop":0},"workflow":{"process":"FloorLoop 
-   purchase order in SCO and the plan replayed with it: {"po": ["FL-0FED07CF"], "qty": 10680, "shortAfter": 0}
+{"note":"order placed for the part the plan runs short of (SCO option A)","cube":"FloorLoopPartOrder","key":"B-PART008","kind":"order","title":"Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec","issues":["1C32E28F-F794-11F1-B36E-D22D4F63538A"],"option":{"n":"A","name":"Order 10,680 from Harvest Hollow","recommended":1,"noop":0},"workflow":{"process":"FloorLoop 
+   purchase order in SCO and the plan replayed with it: {"po": ["FL-3C116306"], "qty": 10680, "shortAfter": 0}
 == store-call backtest, rerun from the contest CSVs
 17 files in analysis/dataset
 2026-11-27 23:59:00 919 410
@@ -289,4 +291,3 @@ SC>
    odds 87.7 -> 87.7
    backtest reproduced
 == ALL CHECKS PASSED
-exit 0
