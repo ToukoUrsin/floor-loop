@@ -328,10 +328,43 @@ ClassMethod RaiseIssues(all As %Boolean = 1) As %String
 		do issue.%Save()  set re = re + 1
 	}
 	do:re out.%Set("reopenedAgain", re)
+	// an Issue SCO closed as no longer valid while its object still meets the KPI (its cube was read mid-build) is opened
+	// again: SCO raises no new Issue for an object whose Issue is closed, so without this the line would stay off the list
+	set heal = 0, rs = ##class(%SQL.Statement).%ExecDirect(, "SELECT ID, triggerObjectId, impactedObjectId FROM SC_Data.Issue WHERE triggerObjectId %STARTSWITH 'FloorLoop' AND resolutionType = 'noLongerValid'")
+	while rs.%Next() {
+		set k = rs.triggerObjectId, o = rs.impactedObjectId
+		continue:'..StillListed(k, o)
+		set n = 0  &sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE triggerObjectId = :k AND impactedObjectId = :o AND status IN ('open', 'workflow'))
+		continue:n
+		set issue = ##class(SC.Data.Issue).%OpenId(rs.ID)
+		continue:'$isobject(issue)
+		set issue.status = "open", issue.closeTime = "", issue.resolutionType = "", issue.resolutionUser = "", issue.lastUpdatedTime = $zdatetime($ztimestamp, 3, 1, 3)
+		do issue.%Save()  set heal = heal + 1
+	}
+	do:heal out.%Set("reopenedStillListed", heal)
 	lock:lk -^FloorLoop("cubeKpi")
 	// SCO's issue analysis for the lines that need one, in its own process (nobody waits for it)
 	job ##class(FloorLoop.Setup).Analyse()
 	quit out.%ToJSON()
+}
+
+/// Whether the object still meets the issue KPI's condition (the same function its cube dimension uses).
+ClassMethod StillListed(kpi As %String, obj As %String) As %Boolean
+{
+	set ok = 0
+	try {
+		if kpi = "FloorLoopLotsToPull" {
+			set e = "", q = ""  &sql(SELECT expirationDate, quantity INTO :e, :q FROM SC_Data.ProductInventory WHERE uid = :obj)
+			set:'SQLCODE ok = (##class(FloorLoop.Util).LotPull(obj, e, q) = "Pull")
+		}
+		elseif kpi = "FloorLoopPromisesAtRisk" { set ok = (##class(FloorLoop.Util).PromiseState(obj) = "At risk") }
+		elseif kpi = "FloorLoopTrucksToHold" { set ok = (##class(FloorLoop.Util).TruckVerdict(obj) = "HOLD") }
+		elseif kpi = "FloorLoopDampAir" { set ok = (##class(FloorLoop.Util).SiteDamp(obj) = "Damp") }
+		elseif kpi = "FloorLoopLateToShip" { set ok = (##class(FloorLoop.Util).SiteLate(obj) = "Ship") }
+		elseif kpi = "FloorLoopSuppliersToCall" { set ok = (##class(FloorLoop.Util).SupplierCall(obj) = "Call") }
+		elseif kpi = "FloorLoopPartsToOrder" { set ok = (##class(FloorLoop.Util).PartOrder(obj) = "Order") }
+	} catch { set ok = 0 }
+	quit ok
 }
 
 /// SCO's issue analysis for each Floor Loop line still to do: one run per line, on its first open Issue (the line's Issues all
@@ -438,7 +471,8 @@ ClassMethod Verify() As %Integer
 	for i=1:1:$length(..#ISSUEKPIS, ",") {
 		set k = $piece(..#ISSUEKPIS, ",", i)
 		&sql(SELECT COUNT(*) INTO :n FROM SC_Data.Issue WHERE triggerObjectId = :k AND status IN ('open', 'workflow'))
-		do ..Check(n>0, "open SCO Issues raised by "_k_": "_n, .bad)
+		set v = ##class(FloorLoop.REST).KpiValue(k, ""), kv = $select($isobject(v)&&$isobject(v.values)&&v.values.%Size():+v.values.%Get(0).value, 1:-1)
+		do ..Check((n>0)&&(n=kv), "open SCO Issues raised by "_k_": "_n_$select(n=kv:" (one per object the KPI lists)", 1:" but the KPI lists "_kv), .bad)
 	}
 	set d = ##class(%DeepSee.UserLibrary.Utils).%OpenFolderItem("FloorLoop/Sam.dashboard", .sc)
 	do ..Check($isobject(d), "IRIS BI dashboard FloorLoop/Sam"_$select($isobject(d):" with "_d.widgets.Count()_" widgets", 1:" missing"), .bad)
