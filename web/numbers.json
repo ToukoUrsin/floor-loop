@@ -817,5 +817,14 @@
     "confirmDelivery": 69,
     "onTheRoad": 16,
     "atStakeUSD": 8528.31
+  },
+  "lotExample": {
+    "lot": "b271d9a8",
+    "item": "Peppermint Bark (8 oz)",
+    "expires": "2026-12-15",
+    "daysLeft": 4,
+    "verdict": "DON'T SHIP",
+    "takeInstead": "1c9129bd",
+    "takeInsteadExpires": "2027-01-02"
   }
 }
