@@ -170,8 +170,8 @@ def measure(mode, orderUid, productId, supplierId, snapshot):
     short = sum(lost)
     _, value = cover.baskets_of(M, productId, lost)
     qty = sum(q for _, q in dl)
-    if dl:
-        p_ok, _ = cover.odds(M, productId, supplierId, dl, today)
+    if dl and short < 1:
+        p_ok, _ = cover.odds(M, productId, supplierId, dl, today)   # the odds only matter for an order that covers the plan
     else:
         p_ok = 1.0 if short < 1 else 0.0
     r = {"ShortUnits": int(round(short)), "BasketsLostUSD": round(value, 2), "OrderUSD": round(money.value(productId, qty), 2), "NothingShortPct": round(100 * p_ok, 1)}

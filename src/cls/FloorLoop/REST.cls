@@ -585,7 +585,7 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 		set a2 = "", uid0 = $select($isobject(line.issues)&&line.issues.%Size():line.issues.%Get(0), 1:""), id0 = ""
 		&sql(SELECT ID INTO :id0 FROM SC_Data.Issue WHERE uid = :uid0)
 		if 'SQLCODE { set a2 = {}.%FromJSON(..AnalysisFor(id0)) }
-		if '$isobject(a2) || (a2.status '= "workflow") quit {"http":409, "body":{"key":(key), "busy":true, "message":"SCO's issue analysis is still working out this line's options (a few seconds after a reopen). Tap Done again in a moment; nothing was changed."}}
+		if '$isobject(a2) || (a2.status '= "workflow") quit {"http":409, "body":{"key":(key), "busy":true, "message":"SCO's issue analysis is still working out this line's options (up to a minute after a reopen, while SCO's scenario analysis runs them again). Tap Done again in a moment; nothing was changed."}}
 		set line.analysis = a2, pick = ..Pick(line, option)
 	}
 	// the list read here has no finished analysis for the line, but SCO may have one waiting: read SCO's own record of it
