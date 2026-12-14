@@ -443,8 +443,8 @@ function edgeTrucks(trucks) {
 }
 function edgeCalls(n) {
   const p = n.promise, row = (lab, v, ci, us) => `<span class="lab">${lab}</span><span class="bar${us ? " us" : ""}" title="${v}% (95% interval ${ci[0]}\u2013${ci[1]}%)"><i style="width:${v}%"></i><s style="left:${ci[0]}%;width:${ci[1] - ci[0]}%"></s></span><span class="val">${v}%</span>`;
-  $("#edge-calls").innerHTML = `<h3>Store calls: <b>${p.with.hit}%</b> of the orders on the call list really missed their date</h3>
-    <p class="lead">Each method picks the ${p.callShare}% of open orders it would call the store about. How many of them really missed their date?</p>
+  $("#edge-calls").innerHTML = `<h3>Store calls: ranks the risk <b>better than days left alone</b> (AUC ${p.with.auc} against ${p.without.auc})</h3>
+    <p class="lead">Each method picks the ${p.callShare}% of open orders it would call the store about. How many of them really missed their date? On that list the two are within noise; across all orders, Floor Loop ranks the risk better.</p>
     <div class="hb">${row("Floor Loop call list", p.with.hit, p.with.ci, true)}${row("Days left alone", p.without.hit, p.without.ci, false)}${row("Odds alone", p.oddsAlone.hit, p.oddsAlone.ci, false)}</div>
     <p class="note">Backtest on ${fmtN(p.cases)} open orders from the contest data, replayed at 27 Nov, 1 Dec and 4 Dec with only what was known then; ${p.missedShare}% of them missed. The call list takes the fewest days left to the committed date, leaves out orders Floor Loop's odds (simulated from past slips and transit times in SCO) call safe, and lets the odds break ties. Whiskers: 95% intervals.</p>`;
 }
