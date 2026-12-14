@@ -119,7 +119,7 @@ ClassMethod Lot(code As %String) As %Status
 ClassMethod Line(key As %String) As %Status
 {
 	do ..Reopen()
-	set all = {}.%FromJSON(..LinesCached(..Host())), it = all.lines.%GetIterator(), found = ""
+	set host = ..Host(), all = {}.%FromJSON(..Freshen(..LinesCached(host), host)), it = all.lines.%GetIterator(), found = ""
 	while it.%GetNext(.i, .l) { if $zconvert(l.key,"U") = $zconvert(key,"U") { set found = l, key = l.key  quit } }
 	if $isobject(found) {
 		set:found.done found.message = $select(found.accepted:"Closed as a decision: someone accepted the risk and nothing was fixed, so the money stays at stake. Undo puts the line back on the list.", 1:"Done: someone marked it done and its SCO Issue is closed. Nothing more to do here.")
@@ -148,8 +148,47 @@ return next((l["key"] for l in L.build("") if l["key"].upper() == k.upper()), k)
 ClassMethod Lines() As %Status
 {
 	do ..Reopen()
-	write ..LinesCached(..Host())
+	set host = ..Host()
+	write ..Freshen(..LinesCached(host), host)
 	quit $$$OK
+}
+
+/// A line whose cached options are still being worked out is read again from SCO's own record of its issue analysis, so the
+/// page offers the options as soon as SCO has them (whatever the cache missed: an Undo racing a Done, a rebuild cut short).
+ClassMethod Freshen(json As %String, host As %String) As %String
+{
+	quit:json="" json
+	set changed = 0
+	try {
+		set all = {}.%FromJSON(json), it = all.lines.%GetIterator()
+		while it.%GetNext(.i, .l) {
+			continue:l.done||'$isobject(l.analysis)||(l.analysis.status="workflow")||'$isobject(l.issues)||'l.issues.%Size()
+			set uid = l.issues.%Get(0), id = "", st = ""
+			&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
+			continue:SQLCODE
+			&sql(SELECT TOP 1 status INTO :st FROM SC_Core_Data_Internal.IssueAnalysis WHERE issueId = :id AND processName = 'FloorLoop Line Analysis' ORDER BY ID DESC)
+			continue:SQLCODE||(st'="workflow")
+			set a2 = {}.%FromJSON(..AnalysisFor(id))
+			continue:a2.status'="workflow"
+			set l.analysis = a2, changed = 1
+			if (l.kind = "order") && $isobject(l.objects) && $isobject(l.facts) { try { set sm = ..SamSummary(l.objects.%Get(0))  set:sm'="" l.facts.sam = {}.%FromJSON(sm) } catch { } }
+		}
+		if changed {
+			set out = all.%ToJSON()
+			// the next reader gets it at once: kept in the cache unless the cache changed meanwhile
+			lock +^FloorLoop("linesCache", host):1
+			if $test { set c = $get(^FloorLoop("linesCache", host))  set:$listget(c, 2)=json ^FloorLoop("linesCache", host) = $listbuild($listget(c, 1), out)  lock -^FloorLoop("linesCache", host) }
+			set json = out
+		}
+	} catch { }
+	quit json
+}
+
+ClassMethod SamSummary(part As %String) As %String [ Language = python ]
+{
+import json, floorloop.sam as S
+s = S.summary(part)
+return json.dumps(s, default=str) if s else ""
 }
 
 /// The list only changes when an Issue does or the hourly run reruns: keep the last answer per host until then.
@@ -996,10 +1035,11 @@ ClassMethod PrintFile(kind As %String, a As %String, b As %String = "", wait As 
 		quit $select(($listget(c2, 2) '= "") && (##class(%File).Exists($listget(c2, 2))):c2, 1:c)
 	}
 	quit:wait<0 ..PrintBuild(kind, a, b)
-	// no print yet: lay it out in its own process and wait up to 40 s, so a busy demo machine answers before its proxy gives up
+	// no print yet: lay it out in its own process and wait up to 12 s, then answer "printing" (the page reloads), well before
+	// the proxy's 60 s even when the shared CPU is busy
 	kill ^FloorLoop("printErr", h)
 	job ##class(FloorLoop.REST).PrintBuild(kind, a, b)
-	for i=1:1:200 { hang 0.2  quit:$data(^FloorLoop("printErr", h))  set c2 = $get(^FloorLoop("printCache", h))  quit:($listget(c2, 2)'="")&&##class(%File).Exists($listget(c2, 2)) }
+	for i=1:1:60 { hang 0.2  quit:$data(^FloorLoop("printErr", h))  set c2 = $get(^FloorLoop("printCache", h))  quit:($listget(c2, 2)'="")&&##class(%File).Exists($listget(c2, 2)) }
 	quit:$data(^FloorLoop("printErr", h)) ^FloorLoop("printErr", h)
 	quit:($listget(c2, 2)'="")&&##class(%File).Exists($listget(c2, 2)) c2
 	quit $listbuild("", "", "", "", "pending")

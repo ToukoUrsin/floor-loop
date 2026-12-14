@@ -222,14 +222,15 @@ function poWhat(x) { const m = new Map(); (x.lines || []).forEach(y => m.set(y.n
 // a part the plan runs short of: the arithmetic, and the plan day by day (red: baskets not built), before and after the floor's order
 // the order's odds: option A's order (or the one placed, when it is that order) replayed with the supplier's own past delays
 function oddsLine(f, after, po) {
-  if (f.pOk == null) return "";
+  if (f.pOk == null || (po && !after)) return "";   // an order placed whose replay is not in yet: no odds for another order
   const q = after ? (po.lines || []).reduce((a, x) => a + (x.qty || 0), 0) : f.qty;
   if (after && q !== f.qty) return "";
   return `<p class="pnote podds">${after ? "This order" : `Option A's order (${fmtN(f.qty)})`}, replayed ${f.runs} times with ${esc(f.supplierName)}'s own past delivery delays: nothing short of ${esc(f.name)} in <b>${Math.round(100 * f.pOk)}%</b> of runs${f.expShortWithOrder ? `, ${fmtN(f.expShortWithOrder)} short on average` : ""}.</p>`;
 }
 function planCard(l) {
   const f = l.facts || {}, s = f.series || {}, po = (l.acted || []).find(x => x.kind === "po");
-  const after = !!po && Array.isArray(s.lostAfter), lost = (after ? s.lostAfter : s.lost) || [];
+  // "after" only once the replay counts the floor's order (FloorLoop.cover runs a few seconds after the Done)
+  const after = !!po && Array.isArray(s.lostAfter) && (f.ordered || 0) > 0, lost = (after ? s.lostAfter : s.lost) || [];
   if (!lost.length) return "";
   const W = 560, H = 86, L = 2, R = 2, T = 8, B = 20, n = lost.length, bw = (W - L - R) / n, max = Math.max(1, ...(s.lost || []));
   const d0 = Date.parse(s.from + "T12:00:00Z"), day = i => new Date(d0 + i * 864e5);
