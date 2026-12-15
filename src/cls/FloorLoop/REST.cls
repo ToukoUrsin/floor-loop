@@ -162,6 +162,13 @@ ClassMethod Freshen(json As %String, host As %String) As %String
 	try {
 		set all = {}.%FromJSON(json), it = all.lines.%GetIterator()
 		while it.%GetNext(.i, .l) {
+			// an open order line names SCO's current scenario run: a fresh run started since the list was built is read in
+			if 'l.done && (l.kind = "order") && $isobject(l.objects) && $isobject(l.facts) {
+				set part = l.objects.%Get(0), cur = ""
+				try { set cur = {}.%FromJSON($get(^FloorLoop("sam", "run", part), "{}")).run } catch { }
+				set have = $select($isobject(l.facts.sam):l.facts.sam, 1:{})
+				if (cur '= "") && ((have.run '= cur) || (have.status '= "Complete")) { try { set sm = ..SamSummary(part)  if sm '= "" { set l.facts.sam = {}.%FromJSON(sm), changed = 1 } } catch { } }
+			}
 			continue:l.done||'$isobject(l.analysis)||(l.analysis.status="workflow")||'$isobject(l.issues)||'l.issues.%Size()
 			set uid = l.issues.%Get(0), id = "", st = ""
 			&sql(SELECT ID INTO :id FROM SC_Data.Issue WHERE uid = :uid)
@@ -182,6 +189,19 @@ ClassMethod Freshen(json As %String, host As %String) As %String
 		}
 	} catch { }
 	quit json
+}
+
+/// The state of the part's current SCO scenario analysis run ("" when there is none); a run resolved by a Done that was
+/// undone since gets a fresh one first.
+ClassMethod SamStatus(part As %String) As %String [ Language = python ]
+{
+import floorloop.sam as S
+try:
+    S.ensure(part)
+    s = S.summary(part)
+    return (s or {}).get("status") or ""
+except Exception:
+    return ""
 }
 
 ClassMethod SamSummary(part As %String) As %String [ Language = python ]
@@ -691,6 +711,12 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 		while it.%GetNext(.i, .o) { if o.n=option { set has = 1  set:'o.feasible bad = o } }
 		if 'has quit {"http":400, "body":{"key":(key), "error":"no such option", "option":(option), "message":("SCO's analysis of this line has no option "_option_". Nothing was closed.")}}
 		if $isobject(bad) quit {"http":400, "body":{"key":(key), "error":"option not feasible", "option":(option), "message":("SCO's analysis marks option "_option_" ("_bad.name_") not feasible here"_$select(bad.data'="":": "_bad.data, 1:"")_" Nothing was closed.")}}
+	}
+	// an order line's options are priced by SCO's scenario analysis: after an Undo SCO tries them again on a fresh run, and a
+	// Done waits for it, so the run SCO resolves is always the one the pick came from
+	if (line.kind = "order") && $isobject(line.objects) && line.objects.%Size() {
+		set samSt = ..SamStatus(line.objects.%Get(0))
+		if (samSt '= "") && (samSt '= "Complete") quit {"http":409, "body":{"key":(key), "busy":true, "message":"SCO's scenario analysis is trying this line's options again on a fresh copy of SCO's data (about a minute after an Undo). Tap Done again in a moment; nothing was changed."}}
 	}
 	set pick = ..Pick(line, option)
 	// an order line acts only through SCO's analysis (its options carry the order): never a bare close that orders nothing.

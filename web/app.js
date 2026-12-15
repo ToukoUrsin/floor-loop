@@ -141,7 +141,7 @@ function renderLines() {
   watchAnalysing();
 }
 // a line someone else reopened is analysed again by SCO: read the list every 5 s until its options are back (at most 2 min)
-const busyA = l => !!(l.analysis && !l.done && l.analysis.status !== "workflow" && ANALYSING.concat(["new", "queued", "pending", ""]).includes(String(l.analysis.status || "").toLowerCase()));
+const busyA = l => !!(l.analysis && !l.done && ((l.analysis.status !== "workflow" && ANALYSING.concat(["new", "queued", "pending", ""]).includes(String(l.analysis.status || "").toLowerCase())) || (l.kind === "order" && l.facts?.sam && l.facts.sam.status !== "Complete")));
 const ANALYSING = ["completed", "created", "in progress", "running custom bp", "awaiting sam run", "running sam"];
 let analysingTimer = 0, analysingTries = 0;
 function watchAnalysing() {
@@ -276,7 +276,7 @@ function renderMoment() {
     const sel = drafts.get(id)?.option || (opts.find(x => x.recommended) || opts[0] || {}).n;
     const sam = l.kind === "order" && l.facts?.sam && l.facts.sam.status === "Complete" ? l.facts.sam : null;
     const tiles = opts.length >= 2 ? `<div class="mol">${sam ? `${opts.length} options, each tried by SCO's <a href="${API}/scenario/${encodeURIComponent(sam.run)}" target="_blank" rel="noopener">scenario analysis</a> on its own copy of SCO's data` : `SCO's issue analysis gives ${opts.length} options`}</div><div class="mopts" role="radiogroup" aria-label="Options from SCO's issue analysis">${opts.map(x => `<label class="mo"><input type="radio" name="${id}" value="${esc(x.n)}"${x.n === sel ? " checked" : ""}><span class="mn">${esc(x.n)}</span><b>${esc(x.name)}</b>${x.recommended ? '<em>recommended</em>' : ""}<span class="mdat">${esc(lead(x.data))}</span></label>`).join("")}</div>`
-      : `<div class="mol">${busyA(l) ? "SCO's issue analysis is working out the options\u2026" : ""}</div>`;
+      : `<div class="mol">${busyA(l) ? (l.kind === "order" && l.analysis?.status === "workflow" ? "SCO's scenario analysis is trying the options again on a fresh copy of SCO's data\u2026" : "SCO's issue analysis is working out the options\u2026") : ""}</div>`;
     const on = (opts.find(x => x.n === sel) || {}).name;
     el.innerHTML = head + tiles + `<div class="mrow"><label class="sr" for="mn-${l.key}">Note for SCO</label><input class="note" id="mn-${l.key}" maxlength="200" placeholder="Note for SCO (optional)" value="${esc(drafts.get(id)?.note || "")}"><button class="btn mdone" data-mdone="${l.key}"${busyA(l) ? " disabled" : ""}><span>Done${on ? ":" : ""}</span>${on ? `<span class="mon">${esc(on)}</span>` : ""}</button></div>
       <p class="mf">Done sends your pick to SCO's issue workflow${opts.some(x => /^Order /.test(x.name)) ? `; ${esc(opts.filter(x => /^Order /.test(x.name)).map(x => x.n).join(" and "))} also raise${opts.filter(x => /^Order /.test(x.name)).length === 1 ? "s" : ""} a purchase order in SCO` : ""}. ${pl(open - 1, "more line")} below.</p>`;

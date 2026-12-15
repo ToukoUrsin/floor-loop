@@ -50,7 +50,7 @@ def sheet(host):
     ls = [l for l in every if not l.get("done")]
     gone = [l["n"] for l in every if l.get("done")]
     asof = L.asof()
-    pdf = FPDF(format="A4", unit="mm"); pdf.set_auto_page_break(True, 12); pdf.add_page(); pdf.set_margins(14, 12, 14)
+    pdf = FPDF(format="A4", unit="mm"); pdf.set_auto_page_break(True, 8); pdf.add_page(); pdf.set_margins(14, 12, 14)
     pdf.set_font("Helvetica", "B", 18); pdf.set_text_color(*INK)
     pdf.cell(0, 9, "Floor sheet  -  %s" % asof.strftime("%A %d %B %Y"), new_x="LMARGIN", new_y="NEXT")
     pdf.set_font("Helvetica", "", 9); pdf.set_text_color(*MUTED)
@@ -85,7 +85,13 @@ def sheet(host):
             if pdf.get_y() > 250: pdf.add_page()
             pdf.set_font("Helvetica", "B", 12); pdf.set_text_color(*INK); pdf.cell(0, 8, WHEN.get(when, when or ""), new_x="LMARGIN", new_y="NEXT")
         top = pdf.get_y()
-        if top > 262: pdf.add_page(); top = pdf.get_y()
+        # the whole line on one page: measure its text first (a line split across pages left page 2 with a stray tail)
+        d = _txt(l["detail"]); d = d if len(d) <= 360 else d[:d.rfind(" ", 0, 350)] + " ... (the rest on the phone page)"
+        def _n(text, size, style, lh):
+            pdf.set_font("Helvetica", style, size)
+            return lh * len(pdf.multi_cell(150, lh, text, dry_run=True, output="LINES"))
+        need = 4 + _n(_txt(l["title"]), 10.5, "B", 5) + (_n(_txt(l["do"]), 9, "", 4.3) if l.get("do") else 0) + _n(d, 7.5, "", 3.5) + 3
+        if top + max(need, 20) > 285: pdf.add_page(); top = pdf.get_y()
         pdf.image(_qr_png(l["url"]), x=14, y=top, w=17, h=17)
         pdf.set_xy(34, top); pdf.set_font("Helvetica", "B", 7); pdf.set_text_color(*MUTED)
         pdf.cell(120, 4, "%d  %s" % (l["n"], KIND.get(l["kind"], l["kind"].upper())))
@@ -96,8 +102,7 @@ def sheet(host):
             pdf.set_x(34); pdf.set_font("Helvetica", "", 9); pdf.set_text_color(*INK)
             pdf.multi_cell(150, 4.3, _txt(l["do"]), align="L", new_x="LMARGIN", new_y="NEXT")
         pdf.set_x(34); pdf.set_font("Helvetica", "", 7.5); pdf.set_text_color(*MUTED)
-        d = _txt(l["detail"])
-        pdf.multi_cell(150, 3.5, d if len(d) <= 360 else d[:d.rfind(" ", 0, 350)] + " ... (the rest on the phone page)", align="L", new_x="LMARGIN", new_y="NEXT")
+        pdf.multi_cell(150, 3.5, d, align="L", new_x="LMARGIN", new_y="NEXT")
         pdf.rect(196 - 5, top + 1, 5, 5)   # tick box for people without a phone
         pdf.set_y(max(pdf.get_y(), top + 18) + 2); pdf.set_draw_color(*RULE); pdf.line(14, pdf.get_y() - 1, 196, pdf.get_y() - 1)
     out = _out("sheet", host); pdf.output(out); return out
