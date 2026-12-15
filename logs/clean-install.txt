@@ -1,10 +1,10 @@
-== commit d683cff, 2026-12-14T07:55:48Z, Linux x86_64, 4 cores
-== files: 111; csv files in the repo: 0
+== commit bc66f10 (working tree of that commit, packed by erun without .git), 2026-12-15T14:59:24Z, Linux x86_64, 4 cores
+== files: 113; csv files in the repo: 0
 == docker compose up -d --build
-   built and started in 180 s
+   built and started in 240 s
 == wait for Floor Loop
 {"ok":true,"openIssues":107,"asOf":"2026-12-11"}
-   up after 183 s
+   up after 250 s
 == Verify()
 
 Node: iris, Instance: IRIS
@@ -34,17 +34,17 @@ SC>
   ok    SCO Business KPI FloorLoopLateOrders = 89
   ok    SCO Business KPI FloorLoopLateToShip = 1
   ok    SCO Business KPI FloorLoopRevenue = 361968.39
-  ok    SCO issue analyses by FloorLoop.Interop.LineAnalysis: 15 lines wait for the floor's pick, 0 done, 26 queued (the first run takes about a minute)
+  ok    SCO issue analyses by FloorLoop.Interop.LineAnalysis: 41 lines wait for the floor's pick, 0 done, 0 queued (the first run takes about a minute)
   ok    SCO scenario analysis template FloorLoopPartOrder (3 options, 4 impacts, rule FloorLoop.SAM.Rule)
   ok    SCO scenario analysis runs of FloorLoopPartOrder: 3 finished, 0 running, for 3 parts to order
-  ok    open SCO Issues raised by FloorLoopPartsToOrder: 3
-  ok    open SCO Issues raised by FloorLoopSuppliersToCall: 4
-  ok    open SCO Issues raised by FloorLoopDampAir: 1
-  ok    open SCO Issues raised by FloorLoopTrucksToHold: 7
-  ok    open SCO Issues raised by FloorLoopLotsToPull: 62
-  ok    open SCO Issues raised by FloorLoopPromisesAtRisk: 29
-  ok    open SCO Issues raised by FloorLoopLateToShip: 1
-  ok    IRIS BI dashboard FloorLoop/Sam with 6 widgets
+  ok    open SCO Issues raised by FloorLoopPartsToOrder: 3 (one per object the KPI lists)
+  ok    open SCO Issues raised by FloorLoopSuppliersToCall: 4 (one per object the KPI lists)
+  ok    open SCO Issues raised by FloorLoopDampAir: 1 (one per object the KPI lists)
+  ok    open SCO Issues raised by FloorLoopTrucksToHold: 7 (one per object the KPI lists)
+  ok    open SCO Issues raised by FloorLoopLotsToPull: 62 (one per object the KPI lists)
+  ok    open SCO Issues raised by FloorLoopPromisesAtRisk: 29 (one per object the KPI lists)
+  ok    open SCO Issues raised by FloorLoopLateToShip: 1 (one per object the KPI lists)
+  ok    IRIS BI dashboard FloorLoop/Sam with 8 widgets
   ok    production item "FloorLoop Weather Feed" in SC.Core.BP.SCDefaultProduction
   ok    production item "FloorLoop Floor Planner" in SC.Core.BP.SCDefaultProduction
   ok    production item "FloorLoop Issue Operation" in SC.Core.BP.SCDefaultProduction
@@ -68,8 +68,8 @@ SC>
 {"found":true,"lot":"b271d9a8","uid":"b271d9a8-01cf-4d66-9bd3-0adbbcc15ae0","item":"PART002","itemName":"Peppermint Bark (8 oz)","expires":"2026-12-15","daysLeft":4,"quantity":2239,"band":"Within 3 weeks","windowDays":21,"ship":0,"verdict":"DON'T SHIP","takeInstead":{"uid":"1c9129bd-4003-4e36-a232-4
 == line 1 (Dark Chocolate Santas): Done with option A
    SCO issue analysis: workflow 10660 Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec
-{"note":"order placed for the part the plan runs short of (SCO option A)","cube":"FloorLoopPartOrder","key":"B-PART008","kind":"order","title":"Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec","issues":["1C32E28F-F794-11F1-B36E-D22D4F63538A"],"option":{"n":"A","name":"Order 10,680 from Harvest Hollow","recommended":1,"noop":0},"workflow":{"process":"FloorLoop 
-   purchase order in SCO and the plan replayed with it: {"po": ["FL-3C116306"], "qty": 10680, "shortAfter": 0}
+{"note":"order placed for the part the plan runs short of (SCO option A)","cube":"FloorLoopPartOrder","key":"B-PART008","kind":"order","title":"Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec","issues":["8210F195-F898-11F1-B4E0-0A5C43BDC0A5"],"option":{"n":"A","name":"Order 10,680 from Harvest Hollow","recommended":1,"noop":0},"workflow":{"process":"FloorLoop 
+   purchase order in SCO and the plan replayed with it: {"po": ["FL-3E1D4723"], "qty": 10680, "shortAfter": 0}
 == store-call backtest, rerun from the contest CSVs
 17 files in analysis/dataset
 2026-11-27 23:59:00 919 410

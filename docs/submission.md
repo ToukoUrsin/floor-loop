@@ -16,7 +16,7 @@ Long description: the GitHub README (Open Exchange option "Use GitHub README as 
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
-**Videos:** a walkthrough of the live app and SCO's own screens (2:31, the main video) and a film (1:31); both go on YouTube at submission and their links replace this line.
+**Videos:** a walkthrough of the live app and SCO's own screens (2:35, the main video) and a film (1:31); both go on YouTube at submission and their links replace this line.
 
 ### For judges: three minutes
 
