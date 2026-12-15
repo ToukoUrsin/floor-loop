@@ -56,6 +56,9 @@ def _completing(i):
     return True
 
 def _line(key, kind, when, title, detail, stake, iss, objects, facts=None, do=""):
+    # some names in the contest data carry HTML entities ("Gift Basket &amp; Wrap Set"): the list holds them as plain text
+    import html as _html
+    title, detail, do = _html.unescape(title or ""), _html.unescape(detail or ""), _html.unescape(do or "")
     closed = [i for i in iss if i["status"] not in OPEN or _completing(i)]
     done = bool(iss) and len(closed) == len(iss)
     for i in closed:   # SCO 1.7.3's closeIssueWithComment leaves closeTime empty; lastUpdatedTime is when it closed
