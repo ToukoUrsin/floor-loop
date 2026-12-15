@@ -59,7 +59,7 @@ def _options(l):
     if k == "store":
         return [_opt("A", "Offer a new date or a split", do, 1, 0, None, "One call per store."),
                 _opt("B", "Say nothing", "Let the orders arrive late without telling the store.", 0, round(stake, 2), None,
-                     "%s of orders will likely miss the date." % st)]
+                     "%s of orders may miss the date." % st)]
     if k == "late":
         return [_opt("A", "Pick from stock, confirm the rest", do, 1, 0, None, "Stock on hand covers %s now." % _plural(f.get("fromStock"), "order")),
                 _opt("B", "Wait for new stock", "Ship the late orders when new stock arrives, in due-date order as usual.", 0, round(stake, 2), None,
@@ -205,7 +205,7 @@ def _order_own(l, do):
         nxt = next((d for d, q in dl if d > "2026-12-27"), None)
         out.append(_opt("B", "Order Christmas only (%s)" % n(xq), "%s %s for the deliveries up to 27 Dec; decide on January later." % (n(xq), name),
                         0, round(unit * xq, 2), _hours(lands), "Covers the December deliveries; the plan is short again from %s until another order." % _d(nxt) if nxt else "Covers the December deliveries."))
-    out.append(_opt("BC"[len(out) - 1], "Wait", "Order nothing now.", 0, round(float(f.get("basketValue") or 0), 2), None,
+    out.append(_opt("C", "Wait", "Order nothing now.", 0, round(float(f.get("basketValue") or 0), 2), None,
                     "%s not built (%s at store prices): %s." % (n(sum((f.get("baskets") or {}).values())) + " baskets", money.usd(f.get("basketValue")),
                                                                "; ".join("%s %s" % (n(q), k) for k, q in (f.get("baskets") or {}).items()))))
     return out

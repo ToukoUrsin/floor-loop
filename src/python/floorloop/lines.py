@@ -170,7 +170,7 @@ def build(host=""):
     for cid, items in sorted(cust.items(), key=lambda kv: -sum(float(p["orderValue"] or 0) for p, _ in kv[1])):
         items.sort(key=lambda x: (str(x[0]["committed"]), float(x[0]["odds"])))
         name = items[0][0]["customerName"]; n = len(items)
-        lines.append(_line("S-" + cid, "store", "today", "Call %s: %s will likely miss the date" % (name, _n(n, "order")),
+        lines.append(_line("S-" + cid, "store", "today", "Call %s: %s may miss the date" % (name, _n(n, "order")),
                            _store_detail(items), sum(float(p["orderValue"] or 0) for p, _ in items), [i for _, i in items],
                            [p["salesOrder"] for p, _ in items], {"orders": n, "minOdds": min(float(p["odds"]) for p, _ in items)},
                            "Offer a new date or a split delivery: %s." % _odds_phrase([float(p["odds"]) for p, _ in items])))

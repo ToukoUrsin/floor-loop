@@ -26,7 +26,7 @@ Long description: the GitHub README (Open Exchange option "Use GitHub README as 
 ### What it does that a dashboard doesn't
 
 - **The pick changes SCO's data.** An order line's Done writes an Open purchase order with one line per weekly delivery; a lot line's *Pull the lots* puts the lots on Hold in `SC_Data.ProductInventory`. Undo takes it back out.
-- **SCO prices the options.** Each option is a snapshot in SCO's scenario analysis (template `FloorLoopPartOrder`), and Done resolves the run with the picked snapshot.
+- **SCO's scenario analysis tries each option.** Each option is its own snapshot of SCO's data in SCO's scenario analysis (template `FloorLoopPartOrder`; Floor Loop's impact rules measure each snapshot), and Done resolves the run with the picked snapshot.
 - **One list in three places.** Each line is a row on the page, a task in SCO's Workflow inbox and a QR code on the printed floor sheet. Done in one is done in all.
 - **It counts shelf life.** For Butter Sugar Cookies a stock count (on hand + trucks + open orders) says covered almost three times over (38,024 for 12,867); the day-by-day replay finds 4,908 short, because 18,894 of the 28,294 on hand expire inside the contest's 21-day window.
 
