@@ -279,9 +279,13 @@ def result(part, wait=0):
     end = time.time() + wait
     while True:
         cached = _g().get(["sam", "r", part])
-        if cached:
-            return json.loads(cached)
         r = _run(part)
+        if cached:
+            p = json.loads(cached)
+            # a cached result of an earlier run (a slow Done resolving it after an Undo started a fresh one) is not this run's
+            if not r or p.get("run") == r.get("run"):
+                return p
+            _g().kill(["sam", "r", part])
         if not r:
             return None      # no run for this part (SCO refused it, or the list has no such part): nothing to wait for
         if r:
@@ -313,7 +317,9 @@ def choose(part, rule, note=""):
         if code not in (200, 201, 202):
             return "resolve: %s %s" % (code, (err or json.dumps(body))[:200])
         p["status"], p["chosen"] = "Resolved", rule
-        _g().set(["sam", "r", part], json.dumps(p))
+        cur = _run(part)
+        if not cur or cur.get("run") == p["run"]:
+            _g().set(["sam", "r", part], json.dumps(p))
         return "resolved"
     except Exception as e:
         return "not resolved: %s" % repr(e)[:200]
