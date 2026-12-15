@@ -12,6 +12,8 @@ Long description: the GitHub README (Open Exchange option "Use GitHub README as 
 
 **TL;DR** **Tap Done on the warehouse floor's list, and the pick runs through InterSystems Supply Chain Orchestrator (SCO):** SCO's issue workflow takes it and closes the Issue with your note, Floor Loop's business process (in SCO's production) writes the purchase order into `SC_Data.PurchaseOrder`, and SCO's scenario-analysis run is resolved with the option you picked. **Undo** deletes the order and SCO reopens the same Issue.
 
+**Would Sam use it on a Monday morning in December?** It is the list he works through, not a report about it: 41 lines, each an SCO Issue with the money at stake, on the page, on his phone, on the printed floor sheet (a QR code per line) and in SCO's own Workflow inbox. Done in one is done in all.
+
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
 **Videos:** a walkthrough of the live app and SCO's own screens (3:05, the main video) and a film (1:31); both go on YouTube at submission and their links replace this line.
