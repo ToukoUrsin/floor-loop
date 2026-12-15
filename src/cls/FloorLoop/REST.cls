@@ -490,53 +490,90 @@ ClassMethod Done(key As %String) As %Status
 	if $length(note) > 200 { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"note too long", "length":($length(note)), "max":200, "message":("The note is "_$length(note)_" characters; SCO keeps at most 200. Shorten it and tap Done again. Nothing was closed.")}.%ToJSON()  quit $$$OK }
 	// the option the floor picked among SCO's action scenarios for this line (A, B, C); none: the recommended one
 	set option = $zconvert($extract($zstrip(body.option, "*E'A"), 1, 2), "U")
-	set r = ""
 	set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
-	try { set r = ..CloseLine(key, by, who, note, ..Host(), option) } catch e {
+	// the work runs in its own process: the answer comes within a few seconds, or as 202 "on its way" when the demo machine is
+	// busy (the page then shows the steps as SCO does them); a slow machine never leaves the caller on a proxy timeout
+	set tok = $system.Util.CreateGUID()
+	job ##class(FloorLoop.REST).DoneJob(tok, key, by, who, note, ..Host(), option)
+	set r = ..Await(tok, 6)
+	do ##class(FloorLoop.Util).Prof("http.done", pc, pt)
+	if r = "" { set %response.Status = "202 Accepted"  write {"key":(key), "pending":true, "option":{"n":(option)}, "message":"Sent to SCO's issue workflow; the line reads done in a moment."}.%ToJSON()  quit $$$OK }
+	do ..Answer(r)
+	quit $$$OK
+}
+
+ClassMethod DoneJob(tok As %String, key As %String, by As %String, who As %String, note As %String, host As %String, option As %String)
+{
+	set r = ""
+	try { set r = ..CloseLine(key, by, who, note, host, option) } catch e {
 		// a busy demo machine can fail a step (a read racing SCO's own rewrite of the line): try once more, then say so plainly
 		set ^FloorLoop("doneErr") = $zdatetime($ztimestamp, 3)_" "_e.DisplayString()
 		hang 1
-		try { set r = ..CloseLine(key, by, who, note, ..Host(), option) } catch e2 {
+		try { set r = ..CloseLine(key, by, who, note, host, option) } catch e2 {
 			set ^FloorLoop("doneErr", 2) = $zdatetime($ztimestamp, 3)_" "_e2.DisplayString()
 			set r = {"http":503, "body":{"key":(key), "busy":true, "message":"The demo server is busy and this Done did not finish. Look at the line again in a few seconds; tap Done again if it is still open."}}
 		}
 	}
-	do ##class(FloorLoop.Util).Prof("http.done", pc, pt)
+	set ^FloorLoop("res", tok) = r.%ToJSON(), ^FloorLoop("res", tok, "t") = $zhorolog
+}
+
+/// Undo a Done tapped by mistake: the line goes back on the list, SCO raises its Issues again and the Workflow inbox gets its task back.
+/// The work runs in its own process; the answer comes within a few seconds, or as 202 "on its way" when the demo machine is
+/// busy (the page then waits for the line to read open). A slow machine never leaves the caller on a proxy timeout.
+ClassMethod Undo(key As %String) As %Status
+{
+	set pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
+	set tok = $system.Util.CreateGUID()
+	job ##class(FloorLoop.REST).UndoJob(tok, key, ..Host())
+	set r = ..Await(tok, 6)
+	do ##class(FloorLoop.Util).Prof("http.undo", pc, pt)
+	if r = "" { set %response.Status = "202 Accepted"  write {"key":(key), "pending":true, "message":"Undo is on its way through SCO; the line reads open again in a moment."}.%ToJSON()  quit $$$OK }
+	do ..Answer(r)
+	quit $$$OK
+}
+
+ClassMethod UndoJob(tok As %String, key As %String, host As %String)
+{
+	// one Done or Undo per line at a time: a second tap waits for the first and then finds the line open
+	set lk = $zconvert(key, "U"), r = ""
+	lock +^FloorLoop("closing", lk):30
+	if '$test { set ^FloorLoop("res", tok) = {"http":409, "body":{"key":(key), "busy":true, "message":"Someone is changing this line right now. Look again in a few seconds; nothing was undone by this tap."}}.%ToJSON()  quit }
+	kill ^FloorLoop("doneKey", lk)
+	// a busy demo machine can fail a step (a read racing SCO's own rewrite of the line): try once more, then say so plainly
+	try { set r = ..Undo2(key, host) } catch e {
+		set ^FloorLoop("undoErr") = $zdatetime($ztimestamp, 3)_" "_e.DisplayString()
+		hang 1
+		try { set r = ..Undo2(key, host) } catch e2 {
+			set ^FloorLoop("undoErr", 2) = $zdatetime($ztimestamp, 3)_" "_e2.DisplayString()
+			set r = {"http":503, "body":{"key":(key), "busy":true, "message":"The demo server is busy and this Undo did not finish. Look at the line again in a few seconds and tap Undo again if it still reads done."}}
+		}
+	}
+	lock -^FloorLoop("closing", lk)
+	set ^FloorLoop("res", tok) = r.%ToJSON(), ^FloorLoop("res", tok, "t") = $zhorolog
+}
+
+/// Waits up to secs for a job's answer ({http, body}); "" when it is not in yet.
+ClassMethod Await(tok As %String, secs As %Integer) As %DynamicObject
+{
+	set t0 = $zhorolog, r = ""
+	for { if $data(^FloorLoop("res", tok)) { set r = {}.%FromJSON(^FloorLoop("res", tok))  kill ^FloorLoop("res", tok)  quit }  quit:$zhorolog-t0>secs  hang 0.1 }
+	// answers nobody waited for are dropped after an hour
+	set o = "" for { set o = $order(^FloorLoop("res", o))  quit:o=""  kill:(($zhorolog-$get(^FloorLoop("res",o,"t"),$zhorolog))>3600) ^FloorLoop("res", o) }
+	quit r
+}
+
+ClassMethod Answer(r As %DynamicObject)
+{
 	if r.http = 503 { set %response.Status = "503 Service Unavailable"  do %response.SetHeader("Retry-After", "5") }
 	set:r.http=404 %response.Status = "404 Not Found"
 	set:r.http=400 %response.Status = "400 Bad Request"
 	set:r.http=409 %response.Status = "409 Conflict"
 	write r.body.%ToJSON()
-	quit $$$OK
 }
 
-/// Undo a Done tapped by mistake: the line goes back on the list, SCO raises its Issues again and the Workflow inbox gets its task back.
-ClassMethod Undo(key As %String) As %Status
+ClassMethod Undo2(key As %String, host As %String) As %DynamicObject
 {
-	// one Done or Undo per line at a time: a second tap waits for the first and then finds the line open
-	set lk = $zconvert(key, "U")
-	lock +^FloorLoop("closing", lk):8
-	if '$test { set %response.Status = "409 Conflict"  write {"key":(key), "busy":true, "message":"Someone is changing this line right now. Look again in a few seconds; nothing was undone by this tap."}.%ToJSON()  quit $$$OK }
-	kill ^FloorLoop("doneKey", lk)
-	// a busy demo machine can fail a step (a read racing SCO's own rewrite of the line): try once more, then say so plainly
-	set sc = $$$OK, pc = ##class(FloorLoop.Util).CPU(), pt = $zhorolog
-	try { set sc = ..Undo1(key) } catch e {
-		set ^FloorLoop("undoErr") = $zdatetime($ztimestamp, 3)_" "_e.DisplayString()
-		hang 1
-		try { set sc = ..Undo1(key) } catch e2 {
-			set ^FloorLoop("undoErr", 2) = $zdatetime($ztimestamp, 3)_" "_e2.DisplayString()
-			set %response.Status = "503 Service Unavailable"  do %response.SetHeader("Retry-After", "5")
-			write {"key":(key), "busy":true, "message":"The demo server is busy and this Undo did not finish. Look at the line again in a few seconds and tap Undo again if it still reads done."}.%ToJSON()
-		}
-	}
-	do ##class(FloorLoop.Util).Prof("http.undo", pc, pt)
-	lock -^FloorLoop("closing", lk)
-	quit sc
-}
-
-ClassMethod Undo1(key As %String) As %Status
-{
-	set t0 = $zhorolog, host = ..Host(), line = ""
+	set t0 = $zhorolog, line = ""
 	// which Issues, objects and kind sit behind a line only change with the hourly run: the last list built is enough
 	// (a fresh rebuild here made Undo wait 10 to 40 s on a busy demo machine)
 	for src = ..CachedLines(host), "" {
@@ -546,13 +583,13 @@ ClassMethod Undo1(key As %String) As %Status
 		while it.%GetNext(.i, .l) { if $zconvert(l.key, "U") = $zconvert(key, "U") { set line = l  quit } }
 		quit:$isobject(line)
 	}
-	if '$isobject(line) { set %response.Status = "404 Not Found"  write {"error":("no line "_key), "message":("No line "_key_" on the list.")}.%ToJSON()  quit $$$OK }
+	if '$isobject(line) quit {"http":404, "body":{"error":("no line "_key), "message":("No line "_key_" on the list.")}}
 	// a line can look open while its Done is still closing Issues (SCO's workflow call runs in its own process) or after
 	// some of its Issues closed: Undo then reopens what was closed instead of saying the line is open
 	if 'line.done {
 		set part = $isobject(line.sco) && (line.sco.open < line.sco.total), it = line.issues.%GetIterator()
 		while it.%GetNext(.k, .uid) { set:$data(^FloorLoop("completing", uid)) part = 1 }
-		if 'part { write {"key":(line.key), "already":true, "message":("Line "_line.n_" is open already.")}.%ToJSON()  quit $$$OK }
+		if 'part quit {"http":200, "body":{"key":(line.key), "already":true, "message":("Line "_line.n_" is open already.")}}
 	}
 	// a pick still on its way through SCO's completeissueworkflow (a few seconds) lands first, so it can't close the Issue again after the reopen
 	set t1 = $zhorolog
@@ -594,8 +631,7 @@ ClassMethod Undo1(key As %String) As %Status
 	do ..Kick(res.cube, 1)
 	set ms = $fnumber(($zhorolog - t0) * 1000, "", 1)
 	do ..LogScan("undo", line.key, "reopened "_res.n, ms)
-	write {"key":(line.key), "reopened":(res.n), "issues":(res.issues), "message":("Line "_line.n_" is open again: SCO reopened its "_$select(res.issues.%Size()=1:"Issue", 1:res.issues.%Size()_" Issues")_"."), "ms":(ms)}.%ToJSON()
-	quit $$$OK
+	quit {"http":200, "body":{"key":(line.key), "reopened":(res.n), "issues":(res.issues), "message":("Line "_line.n_" is open again: SCO reopened its "_$select(res.issues.%Size()=1:"Issue", 1:res.issues.%Size()_" Issues")_"."), "ms":(ms)}}
 }
 
 /// Close the SCO Issues behind one line of the list: from the page or phone (Done), or from the line's task in SCO's Workflow inbox (by = "inbox").

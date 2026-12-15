@@ -13,15 +13,17 @@ check() { # label "code secs body" allowed-codes
   python3 -c "import sys; sys.exit(0 if float('$s') < 15 else 1)" || { echo "  FAIL slow $s s"; bad=1; }; }
 for i in $(seq 1 60); do s=$(curl -s -m 60 "$A/lines/$K" | python3 -c "import json,sys; print((json.load(sys.stdin).get('analysis') or {}).get('status'))" 2>/dev/null); [ "$s" = workflow ] && break; sleep 5; done
 echo "line 1 analysis: $s"
-check "done A" "$(call POST /lines/$K/done '{"by":"web","option":"A","note":"race check"}')" "200"
+check "done A" "$(call POST /lines/$K/done '{"by":"web","option":"A","note":"race check"}')" "200 202"
+for i in $(seq 1 40); do d=$(curl -s -m 60 "$A/lines/$K" | python3 -c "import json,sys; print(json.load(sys.stdin).get('done'))" 2>/dev/null); [ "$d" = True ] && break; sleep 3; done; echo "  line done: $d"
 sleep 4
-check "undo" "$(call POST /lines/$K/undo)" "200 409"
+check "undo" "$(call POST /lines/$K/undo)" "200 202 409"
 check "done A right after undo" "$(call POST /lines/$K/done '{"by":"web","option":"A","note":"race check 2"}')" "409 200"
-check "undo again (if that closed it)" "$(call POST /lines/$K/undo)" "200 409"
+check "undo again (if that closed it)" "$(call POST /lines/$K/undo)" "200 202 409"
 check "lines" "$(call GET /lines)" "200"
 for i in $(seq 1 40); do s=$(curl -s -m 60 "$A/lines/$K" | python3 -c "import json,sys; l=json.load(sys.stdin); a=l.get('analysis') or {}; print(a.get('status'), a.get('run'), len(a.get('options') or []), l.get('done'))" 2>/dev/null); echo "  t+$((i*5)) s: $s"; case "$s" in workflow*False) break;; esac; sleep 5; done
 case "$s" in workflow*False) echo "options back";; *) echo "FAIL options not back"; bad=1;; esac
-check "done A once options are back" "$(call POST /lines/$K/done '{"by":"web","option":"A","note":"race check 3"}')" "200"
-check "undo" "$(call POST /lines/$K/undo)" "200"
+check "done A once options are back" "$(call POST /lines/$K/done '{"by":"web","option":"A","note":"race check 3"}')" "200 202"
+for i in $(seq 1 40); do d=$(curl -s -m 60 "$A/lines/$K" | python3 -c "import json,sys; print(json.load(sys.stdin).get('done'))" 2>/dev/null); [ "$d" = True ] && break; sleep 3; done; echo "  line done: $d"
+check "undo" "$(call POST /lines/$K/undo)" "200 202"
 [ $bad = 0 ] && echo "RACE OK" || echo "RACE FAIL"
 exit $bad

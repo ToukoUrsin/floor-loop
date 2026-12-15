@@ -46,6 +46,12 @@ async function line(key, g) {
       const j = await r.json(); if (r.status === 409) { b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = j.message; return; }
       if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
       if (j.already) { b.textContent = "Already done"; document.getElementById("after").textContent = j.message; return; }
+      // 202: SCO's workflow is still closing it on a busy demo machine: wait for the line to read done
+      if (r.status === 202 && j.pending) {
+        b.textContent = "Sent …"; document.getElementById("after").textContent = j.message;
+        for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 3000)); try { const back = await (await fetch(`${API}/lines/${encodeURIComponent(key)}`, {cache: "no-store"})).json(); if (back && back.done) { b.textContent = "Done \u2713"; document.getElementById("after").innerHTML = `${esc("Closed in SCO" + (back.sco && back.sco.note ? " with the note: " + back.sco.note : "") + ".")} <button class="btn ghost" id="undo">Undo</button>`; document.getElementById("note").disabled = true; undoBtn(key, g); return; } } catch {} }
+        b.disabled = false; b.textContent = "Mark done"; document.getElementById("after").textContent = "SCO has not closed it yet. Look again in a minute."; return;
+      }
       b.textContent = "Done \u2713"; document.getElementById("after").innerHTML = `${esc(`Closed ${j.closed} SCO ${j.closed === 1 ? "Issue" : "Issues"} with the note: ${[j.note, typed].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`)} <button class="btn ghost" id="undo">Undo</button>`; document.getElementById("note").disabled = true; main.querySelectorAll(".opts input").forEach(i => { i.disabled = true; }); undoBtn(key, g);
     } catch (err) {
       // a busy demo server can time out at the proxy after it closed the line: look before asking for another tap
@@ -63,6 +69,7 @@ function undoBtn(key, g) {
     try {
       const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/undo`, {method: "POST"});
       const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
+      if (r.status === 202 && j.pending) { for (let i = 0; i < 40; i++) { await new Promise(r => setTimeout(r, 3000)); try { const back = await (await fetch(`${API}/lines/${encodeURIComponent(key)}`, {cache: "no-store"})).json(); if (back && !back.done) break; } catch {} } }
       if (g === gen) { await line(key, g); const a = document.getElementById("after"); if (a) a.textContent = j.message || "Back on the list: SCO reopened its Issue."; }
     } catch (err) { u.disabled = false; u.textContent = "Undo"; document.getElementById("after").textContent = "Couldn't undo it (" + err.message + "). Try again."; }
   };

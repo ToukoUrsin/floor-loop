@@ -177,10 +177,21 @@ async function doUndo(key, b) {
     const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
     undone.set(key, Date.now()); drafts.delete(key); drafts.delete("m-" + key); lines = applyUndone(lines); renderLines();
     toast(j.message); await loadLive();
+    if (r.status === 202 && j.pending) await settleLine(key, false);
     settleTiles();
   } catch (err) { b.disabled = false; b.textContent = "Undo"; toast("Couldn't undo it: " + err.message + ". Try again."); loadLive().catch(() => {}); }
 }
 const pending = new Map();
+// after a 202 from Done or Undo: read the list until the line reads done (or open again), at most two minutes
+async function settleLine(key, done) {
+  for (let i = 0; i < 40; i++) {
+    await new Promise(r => setTimeout(r, 3000));
+    try { await loadLive(); } catch {}
+    const l = lines.find(x => x.key === key);
+    if (l && !!l.done === done) return true;
+  }
+  return false;
+}
 const picked = new Map();    // key -> {option, oname}: what this page sent with Done   // key -> {option name, note, t0}: Done sent, SCO still working
 async function doDone(key, note, option, b) {
   const oname = ((lines.find(x => x.key === key)?.analysis?.options || []).find(x => x.n === (option || "A")) || {}).name || "";
@@ -192,6 +203,8 @@ async function doDone(key, note, option, b) {
     const r = await fetch(`${API}/lines/${encodeURIComponent(key)}/done`, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({by: "web", note, option, who: $("#who").value.trim()})});
     const j = await r.json(); if (!r.ok || j.error) throw new Error(j.message || j.error || r.status);
     drafts.delete(key);
+    // 202: SCO's workflow is still closing it on a busy demo machine: the steps stay "on the way" until the line reads done
+    if (r.status === 202 && j.pending) { toast(j.message); await settleLine(key, true); pending.delete(key); renderMoment(); settleTiles(); settleActed(key, oname); return; }
     toast(j.already ? j.message : `Closed ${pl(j.closed, "SCO Issue")}: ${[j.note, note].filter(Boolean).map(s => s.replace(/\.$/, "")).join(". ")}.${j.workflow ? ` SCO's issue workflow records option ${j.option.n}.` : ""}`);
     await loadLive().catch(() => {});
     pending.delete(key); renderMoment();
