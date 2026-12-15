@@ -242,6 +242,13 @@ def ensure(part=None, force=False):
         st = _status(r["run"]) if r else None
         if force or not r or r.get("key") != _key(o) or st in ("Error", "Failed", None) or (st == "Resolved" and not _done(o["part"])):
             n += 1 if start(o) else 0
+    # a run SCO ended in Error (it can race the setup's first cube builds) has been replaced by a fresh one: SCO's API has no
+    # delete, so its record goes from SCO's scenario table, and SCO's run list holds only runs that tried the options
+    try:
+        if n:
+            db.run("DELETE FROM SC_Core_Analytics_SAM_Data.ScenarioAnalysis WHERE templateName = ? AND status = 'Error'", TEMPLATE)
+    except Exception:
+        pass
     return n
 
 
