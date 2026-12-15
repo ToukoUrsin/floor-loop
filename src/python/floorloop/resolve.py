@@ -246,6 +246,8 @@ def days(raw):
     if s == "":
         return None, None
     m = re.fullmatch(r"(\d{1,3}|%s)\s*(d|day|days|w|wk|wks|week|weeks)?" % "|".join(WORDNUM), s)
+    if not m and re.fullmatch(r"\d+\s*(d|days?)?", s):
+        return None, "days is too large: at most 999 days (got %s)" % s[:30]
     if not m:
         return None, "days must be a number of days, e.g. 21 or 3 weeks; got %s" % s[:30]
     n = int(m.group(1)) if m.group(1).isdigit() else WORDNUM[m.group(1)]
