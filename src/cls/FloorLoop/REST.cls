@@ -698,7 +698,7 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 	}
 	if line.done quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 	// a part to order places a purchase order: never on a request that does not name the option
-	if (line.kind = "order") && (option = "") && (by '= "inbox") quit {"http":400, "body":{"key":(key), "error":"option required", "message":"This line places a purchase order: send the option you picked, e.g. {""option"": ""A""} (the options are in analysis.options of GET /lines/"_key_"). Nothing was closed."}}
+	if (line.kind = "order") && (option = "") && (by '= "inbox") quit {"http":400, "body":{"key":(key), "error":"option required", "message":("This line places a purchase order: send the option you picked, e.g. {""option"": ""A""} (the options are in analysis.options of GET /lines/"_key_"). Nothing was closed.")}}
 	// an option was picked but the list read here doesn't hold the line's finished analysis yet: read the list fresh once
 	// (SCO's own record of the analysis, not a rebuilt list: a rebuild took 30 to 60 s on a busy demo machine)
 	if (option '= "") && '($isobject(line.analysis) && (line.analysis.status = "workflow")) && $isobject(line.issues) && line.issues.%Size() {
