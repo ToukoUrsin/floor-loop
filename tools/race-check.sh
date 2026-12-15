@@ -20,8 +20,8 @@ check "undo" "$(call POST /lines/$K/undo)" "200 202 409"
 check "done A right after undo" "$(call POST /lines/$K/done '{"by":"web","option":"A","note":"race check 2"}')" "409 200"
 check "undo again (if that closed it)" "$(call POST /lines/$K/undo)" "200 202 409"
 check "lines" "$(call GET /lines)" "200"
-for i in $(seq 1 40); do s=$(curl -s -m 60 "$A/lines/$K" | python3 -c "import json,sys; l=json.load(sys.stdin); a=l.get('analysis') or {}; print(a.get('status'), a.get('run'), len(a.get('options') or []), l.get('done'))" 2>/dev/null); echo "  t+$((i*5)) s: $s"; case "$s" in workflow*False) break;; esac; sleep 5; done
-case "$s" in workflow*False) echo "options back";; *) echo "FAIL options not back"; bad=1;; esac
+for i in $(seq 1 40); do s=$(curl -s -m 60 "$A/lines/$K" | python3 -c "import json,sys; l=json.load(sys.stdin); a=l.get('analysis') or {}; s=(l.get('facts') or {}).get('sam') or {}; print(a.get('status'), a.get('run'), len(a.get('options') or []), s.get('status','-'), l.get('done'))" 2>/dev/null); echo "  t+$((i*5)) s: $s"; case "$s" in workflow*Complete\ False|workflow*-\ False) break;; esac; sleep 5; done
+case "$s" in workflow*Complete\ False|workflow*-\ False) echo "options back";; *) echo "FAIL options not back"; bad=1;; esac
 check "done A once options are back" "$(call POST /lines/$K/done '{"by":"web","option":"A","note":"race check 3"}')" "200 202"
 for i in $(seq 1 40); do d=$(curl -s -m 60 "$A/lines/$K" | python3 -c "import json,sys; print(json.load(sys.stdin).get('done'))" 2>/dev/null); [ "$d" = True ] && break; sleep 3; done; echo "  line done: $d"
 check "undo" "$(call POST /lines/$K/undo)" "200 202"
