@@ -15,7 +15,10 @@ def _cut(s, n):
     if len(s) <= n:
         return s
     cut = s[:n - 1]
+    # the last full sentence that fits (not the full stop of "Co.", "Inc.", "No."): SCO keeps at most n characters
     i = cut.rfind(". ")
+    while i > n // 2 and cut[:i].rsplit(" ", 1)[-1] in ("Co", "Inc", "Ltd", "No", "St", "Mr", "Ms", "vs"):
+        i = cut.rfind(". ", 0, i)
     return cut[:i + 1] if i > n // 2 else cut.rstrip(" ,;:") + "\u2026"
 
 
