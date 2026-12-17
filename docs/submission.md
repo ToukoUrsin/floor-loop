@@ -21,7 +21,7 @@ Long description: the GitHub README (Open Exchange option "Use GitHub README as 
 ### For judges: three minutes
 
 1. Open the live demo. Line 1 is *Order Dark Chocolate Santas by Tue 15 Dec: Office Party Sharing Trays stop Wed 23 Dec*. Its three options (order to 31 Jan, Christmas only, wait) were each tried by SCO's scenario analysis on its own snapshot of SCO's data; the "scenario analysis" link shows SCO's record of the run (SCO's scenario analysis API, through Floor Loop's REST API).
-2. Keep **A** and tap **Done**. Under the line Floor Loop lists what SCO did, with the purchase order's number. Check it in SCO's own data API: `curl -u judge:floorloop https://hk-holiday-rush-supply-ch.fly.dev/api/SC/scdata/v1/purchaseorders` (its `sourceOrderId` starts with `FL-`). The Santas chart turns green.
+2. Keep **A** and tap **Done**. Under the line Floor Loop lists what SCO did, with the purchase order's number. Check it in SCO's own data API with that number: `curl -u judge:floorloop 'https://hk-holiday-rush-supply-ch.fly.dev/api/SC/scdata/v1/purchaseorders?sourceOrderId=FL-...'`. The Santas chart turns green.
 3. Tap **Undo**: the order is gone from SCO's data and the Issue is open again.
 4. Sign in to SCO as `judge` / `floorloop`: the [Workflow inbox](https://hk-holiday-rush-supply-ch.fly.dev/csp/sc/_DeepSee.UserPortal.Workflow.zen?$NAMESPACE=SC) has one task per open line, and Done there closes the line on the page too.
 

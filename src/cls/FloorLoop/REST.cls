@@ -162,12 +162,15 @@ ClassMethod Freshen(json As %String, host As %String) As %String
 	try {
 		set all = {}.%FromJSON(json), it = all.lines.%GetIterator()
 		while it.%GetNext(.i, .l) {
-			// an open order line names SCO's current scenario run: a fresh run started since the list was built is read in
-			if 'l.done && (l.kind = "order") && $isobject(l.objects) && $isobject(l.facts) {
+			// an order line names SCO's current scenario run: a fresh run started since the list was built is read in, and a
+			// done line shows the run as SCO resolved it with the option picked (not the cached state from before the Done)
+			if (l.kind = "order") && $isobject(l.objects) && $isobject(l.facts) {
 				set part = l.objects.%Get(0), cur = ""
 				try { set cur = {}.%FromJSON($get(^FloorLoop("sam", "run", part), "{}")).run } catch { }
 				set have = $select($isobject(l.facts.sam):l.facts.sam, 1:{})
-				if (cur '= "") && ((have.run '= cur) || (have.status '= "Complete")) { try { set sm = ..SamSummary(part)  if sm '= "" { set l.facts.sam = {}.%FromJSON(sm), changed = 1 } } catch { } }
+				if (cur '= "") && ((have.run '= cur) || $select(l.done:(have.status '= "Resolved"), 1:(have.status '= "Complete"))) {
+					try { set sm = ..SamSummary(part)  if sm '= "" { set sm = {}.%FromJSON(sm)  if (sm.status '= have.status) || (sm.run '= have.run) || (sm.chosen '= have.chosen) { set l.facts.sam = sm, changed = 1 } } } catch { }
+				}
 			}
 			continue:l.done||'$isobject(l.analysis)||(l.analysis.status="workflow")||'$isobject(l.issues)||'l.issues.%Size()
 			set uid = l.issues.%Get(0), id = "", st = ""
@@ -699,6 +702,8 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 	if line.done quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 	// a part to order places a purchase order: never on a request that does not name the option
 	if (line.kind = "order") && (option = "") && (by '= "inbox") quit {"http":400, "body":{"key":(key), "error":"option required", "message":("This line places a purchase order: send the option you picked, e.g. {""option"": ""A""} (the options are in analysis.options of GET /lines/"_key_"). Nothing was closed.")}}
+	// any line with SCO options: a Done names the option it picked (a bare POST closes nothing)
+	if (option = "") && (by '= "inbox") && $isobject(line.analysis) && $isobject(line.analysis.options) && line.analysis.options.%Size() quit {"http":400, "body":{"key":(key), "error":"option required", "message":("SCO's analysis gives this line options: send the one you picked, e.g. {""option"": ""A""} (they are in analysis.options of GET /lines/"_key_"). Nothing was closed.")}}
 	// an option was picked but the list read here doesn't hold the line's finished analysis yet: read the list fresh once
 	// (SCO's own record of the analysis, not a rebuilt list: a rebuild took 30 to 60 s on a busy demo machine)
 	if (option '= "") && '($isobject(line.analysis) && (line.analysis.status = "workflow")) && $isobject(line.issues) && line.issues.%Size() {
