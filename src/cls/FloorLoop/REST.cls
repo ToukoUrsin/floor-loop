@@ -499,7 +499,7 @@ ClassMethod Done(key As %String) As %Status
 	try { set raw = $zconvert(raw, "I", "UTF8") } catch {}
 	if $zstrip(raw, "<>W") '= "" {
 		try { set body = {}.%FromJSON(raw) } catch { set body = "" }
-		if '$isobject(body) || 'body.%IsA("%DynamicObject") { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"bad body", "message":"Send JSON like {\"note\": \"...\"} or no body at all. Nothing was closed."}.%ToJSON()  quit $$$OK }
+		if '$isobject(body) || 'body.%IsA("%DynamicObject") { set %response.Status = "400 Bad Request"  write {"key":(key), "error":"bad body", "message":"Send JSON like {\"option\": \"A\", \"note\": \"...\"} (option is required when the line has SCO options). Nothing was closed."}.%ToJSON()  quit $$$OK }
 	}
 	// who closed it: one of the app's own channels, never free text from the internet
 	set byIn = body.by, by = $zconvert(byIn, "L")  set:'$listfind($listbuild("web", "phone", "qr", "sheet"), by) by = "api"
@@ -518,7 +518,7 @@ ClassMethod Done(key As %String) As %Status
 	// busy (the page then shows the steps as SCO does them); a slow machine never leaves the caller on a proxy timeout
 	set tok = $system.Util.CreateGUID()
 	job ##class(FloorLoop.REST).DoneJob(tok, key, by, who, note, ..Host(), option)
-	set r = ..Await(tok, 6)
+	set r = ..Await(tok, 12)
 	do ##class(FloorLoop.Util).Prof("http.done", pc, pt)
 	if r = "" { set %response.Status = "202 Accepted"  write {"key":(key), "pending":true, "option":{"n":(option)}, "message":"Sent to SCO's issue workflow; the line reads done in a moment."}.%ToJSON()  quit $$$OK }
 	do ..Answer(r)
@@ -537,6 +537,20 @@ ClassMethod DoneJob(tok As %String, key As %String, by As %String, who As %Strin
 			set r = {"http":503, "body":{"key":(key), "busy":true, "message":"The demo server is busy and this Done did not finish. Look at the line again in a few seconds; tap Done again if it is still open."}}
 		}
 	}
+	// SCO's issue workflow closes the Issues in its own process a few seconds after the call: answer once SCO's data says closed (8 s at most)
+	try {
+		set b = r.body
+		if (r.http = 200) && $isobject(b) && $isobject(b.issues) && (+b.closed > 0) {
+			set open = 0
+			for k = 1:1:16 {
+				set open = 0, it = b.issues.%GetIterator()
+				while it.%GetNext(.i, .u) { set st = ""  &sql(SELECT status INTO :st FROM SC_Data.Issue WHERE uid = :u)  set:('SQLCODE)&&(st'="closed") open = open + 1 }
+				quit:'open
+				hang 0.5
+			}
+			set b.scoStatus = $select(open:"closing", 1:"closed")
+		}
+	} catch { }
 	set ^FloorLoop("res", tok) = r.%ToJSON(), ^FloorLoop("res", tok, "t") = $zhorolog
 }
 

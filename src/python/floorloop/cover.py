@@ -314,7 +314,7 @@ def detail(o):
             "%s are on trucks and %s on open orders. Packed first-expiry-first, the plan runs out on %s and is %s short by 31 Jan: %s not built (USD %s at store prices). "
             "%s gets an order to the dock fastest (within %d days, 9 times in 10), so order by %s; the first delivery is asked for %s.") % (
         _n(o["need"]), o["name"], _n(o["onHand"]), _n(o["usable"]), _n(o["expired"]), _n(o["inWindow"]), _n(o["trucks"]), _n(o["onPO"]),
-        _day(o["stop"]), _n(o["lost"]), b, _n(o["basketValue"]), o["supplierName"], o["lead"], _day(o["orderBy"]),
+        _day(o["stop"]), _n(o["lost"]), b, "{:,}".format(int(float(o["basketValue"] or 0) + 0.5)), o["supplierName"], o["lead"], _day(o["orderBy"]),
         _day(o["deliveries"][0][0] if o.get("deliveries") else o["lands"]))
 
 
