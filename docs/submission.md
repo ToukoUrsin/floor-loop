@@ -10,7 +10,7 @@ Ideas Portal link: https://ideas.intersystems.com/ideas/DPI-I-282
 Publish in Package Manager: yes (module.xml; published through the Open Exchange form at submission)
 Long description: the GitHub README (Open Exchange option "Use GitHub README as long description"). Its opening, identical on Open Exchange and GitHub:
 
-**TL;DR** **Tap Done on the warehouse floor's list, and the pick runs through InterSystems Supply Chain Orchestrator (SCO):** SCO's issue workflow takes it and closes the Issue with your note, Floor Loop's business process (in SCO's production) writes the purchase order into `SC_Data.PurchaseOrder`, and SCO's scenario-analysis run is resolved with the option you picked. **Undo** deletes the order and SCO reopens the same Issue.
+**TL;DR** **The warehouse floor's list, where every line is an InterSystems Supply Chain Orchestrator (SCO) Issue, and for each part to order SCO's scenario analysis has tried every option on its own snapshot of SCO's data. Tap Done, and the pick runs through SCO:** SCO's issue workflow takes it and closes the Issue with your note, Floor Loop's business process (in SCO's production) writes the purchase order into `SC_Data.PurchaseOrder`, and SCO's scenario-analysis run is resolved with the option you picked. **Undo** deletes the order and SCO reopens the same Issue.
 
 **Would Sam use it on a Monday morning in December?** It is the list he works through, not a report about it: 41 lines, each an SCO Issue with the money at stake, on the page, on his phone, on the printed floor sheet (a QR code per line) and in SCO's own Workflow inbox. Done in one is done in all.
 
