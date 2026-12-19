@@ -6,7 +6,7 @@ swap_size_mb = 512
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "stop"
+  auto_stop_machines = "suspend"   # wakes in about a second; "stop" meant a full IRIS cold start (~17 s)
   auto_start_machines = true
   min_machines_running = 0
 
