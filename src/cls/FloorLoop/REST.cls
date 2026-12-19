@@ -713,7 +713,7 @@ ClassMethod CloseLine1(key As %String, by As %String, who As %String, note As %S
 		if ..WasDone(key) quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
 		quit {"http":404, "body":{"error":("no open line "_key), "message":("No line "_key_" on the list. Check the QR code.")}}
 	}
-	if line.done quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "message":"Already done: someone marked this line done and its SCO Issue is closed."}}
+	if line.done { set tk = $select($isobject(line.analysis):line.analysis.chosen, 1:"")  quit {"http":200, "body":{"key":(key), "already":true, "closed":0, "taken":(tk), "message":("Already done: someone marked this line done"_$select(tk'="":" with option "_tk, 1:"")_" and its SCO Issue is closed. Your pick was not sent.")}} }
 	// a part to order places a purchase order: never on a request that does not name the option
 	if (line.kind = "order") && (option = "") && (by '= "inbox") quit {"http":400, "body":{"key":(key), "error":"option required", "message":("This line places a purchase order: send the option you picked, e.g. {""option"": ""A""} (the options are in analysis.options of GET /lines/"_key_"). Nothing was closed.")}}
 	// any line with SCO options: a Done names the option it picked (a bare POST closes nothing)
@@ -1044,7 +1044,8 @@ ClassMethod Sheet() As %Status
 {
 	set %response.ContentType = "application/pdf", %response.CharSet = "", %response.NoCharSetConvert = 1
 	do %response.SetHeader("Content-Disposition", "inline; filename=floor-sheet.pdf")
-	set file = ..CachedPDF("sheet")
+	// the floor sheet is the list on paper: never hand out a print older than the list (a rebuild takes a few seconds)
+	set file = ..CachedPDF("sheet", "", 1)
 	set s = ##class(%Stream.FileBinary).%New()  do s.LinkToFile(file)  do s.OutputToDevice()
 	quit $$$OK
 }

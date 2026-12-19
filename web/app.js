@@ -298,7 +298,7 @@ function renderMoment() {
     ...po.map(x => step(true, `Purchase order <a href="${D}/purchaseorders/${encodeURIComponent(x.po)}" target="_blank" rel="noopener">${esc(x.number)}</a> is in <b>SC_Data.PurchaseOrder</b>: ${esc(poWhat(x))} from ${esc(x.supplier)}, ${usd(x.value)}, ${x.lines.length > 1 && x.lines.every(y => y.due) ? `${x.lines.length} weekly deliveries from ${esc(x.dueText)}` : `due ${esc(x.dueText)}`} (SCO's data API asks you to sign in: judge / floorloop).`)),
     ...hold.map(h => step(true, `${pl((h.lots || []).length, "lot")} on <b>Hold</b> in SCO's inventory (SC_Data.ProductInventory).`)),
     stock && !acts.length ? step(false, /^Order/.test(oname) ? "SCO's workflow is raising the purchase order\u2026" : "SCO's workflow is putting the lots on hold\u2026") : "",
-    !p && heroTrace.get(l.key) ? step(true, `Every step is in SCO's <a href="${heroTrace.get(l.key)}" target="_blank" rel="noopener">Visual Trace</a> (sign in as judge / floorloop).`) : "",
+    !p && heroTrace.get(l.key) ? step(true, `SCO's <a href="${heroTrace.get(l.key)}" target="_blank" rel="noopener">Visual Trace</a> shows the issue workflow's messages (sign in as judge / floorloop).`) : "",
   ].join("");
   if (!p) traceFor(l.key);
   el.innerHTML = head + `<ol class="receipt" aria-label="What SCO did">${steps}</ol>` + (p ? "" : `<div class="mrow end"><a class="btn ghost" href="#list-h">Next: ${pl(open, "line")} left</a><button class="btn ghost" data-mundo="${l.key}">${picked.has(l.key) ? "Undo" : "Undo, to try it yourself"}</button></div>`);
