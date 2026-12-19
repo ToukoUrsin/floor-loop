@@ -6,9 +6,9 @@ swap_size_mb = 512
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = "suspend"   # wakes in about a second; "stop" meant a full IRIS cold start (~17 s)
+  auto_stop_machines = "off"   # kept running through judging and voting: a stopped machine meant a full IRIS cold start (~17 s); suspend is refused with swap on
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1
 
   [[http_service.checks]]
     grace_period = "5s"
