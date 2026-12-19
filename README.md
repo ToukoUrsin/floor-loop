@@ -6,7 +6,7 @@
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
-**Videos:** a walkthrough of the live app and SCO's own screens (2:35, the main video) and a film (1:31); both go on YouTube at submission and their links replace this line.
+**Videos:** a walkthrough of the live app and SCO's own screens (3:01, the main video; Touko Ursin opens it in his own voice) and a film (1:33); both go on YouTube at submission and their links replace this line.
 
 ### For judges: three minutes
 
@@ -114,7 +114,10 @@ The Weather Feed has a **Live** setting. Off (the default) it loads the hourly O
 | Docker | [Dockerfile](Dockerfile), [docker-compose.yml](docker-compose.yml) | + |
 | IPM package | [module.xml](module.xml); check with `do ##class(FloorLoop.Setup).Verify()` | + |
 | Online Demo | https://hk-holiday-rush-supply-ch.fly.dev | + |
-| Video on YouTube | A walkthrough (2:35) of the live app and SCO's own screens: line 1, the Dark Chocolate Santas the plan runs short of, the options SCO's issue analysis gives, the order and Done, what SCO did (the Issue closed, the purchase order in SCO's data API, Message Viewer and Visual Trace) and the plan replayed with the order; then the rest of the list, the store-call backtest, the lot check, the floor sheet and phone, the Workflow inbox and the BI dashboard PDF. And a film (1:31). Links at the top | + |
+| Find a bug in Supply Chain Orchestrator (first) | [sco-bug-reports #109](https://github.com/intersystems-community/sco-bug-reports/issues/109): issue analysis never leaves `running custom bp` when the analysis process sets `scenarioAnalysisId` | + |
+| Find a bug in Supply Chain Orchestrator (second) | [sco-bug-reports #110](https://github.com/intersystems-community/sco-bug-reports/issues/110): `completeissueworkflow` stores the comment HTML-escaped in `resolutionNote` | + |
+| First Article on Developer Community | [Wiring SCO scenario analysis into an Issue workflow: what worked and what broke](https://community.intersystems.com/post/wiring-sco-scenario-analysis-issue-workflow-what-worked-and-what-broke) | + |
+| Video on YouTube | A walkthrough (3:01; Touko Ursin opens it in his own voice) of the live app and SCO's own screens: line 1, the Dark Chocolate Santas the plan runs short of, the options SCO's issue analysis gives, the order and Done, what SCO did (the Issue closed, the purchase order in SCO's data API, Message Viewer and Visual Trace) and the plan replayed with the order; then the rest of the list, the store-call backtest, the lot check, the floor sheet and phone, the Workflow inbox and the BI dashboard PDF. And a film (1:33). Links at the top | + |
 | Implement a Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/dashboard.pdf` prints the pivot and KPI widgets of any IRIS BI dashboard, and the report builder on the IRIS BI page puts widgets from any dashboards on your own list and pages and prints it ([above](#community-idea-pdf-reports-for-iris-bi)); built on IRIS BI's own dashboards, not inside DeepSeeWeb as the idea asks | + |
 
 ## More

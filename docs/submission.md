@@ -4,7 +4,7 @@ Application name: Floor Loop
 Contest: InterSystems Programming Contest: Holiday Rush Supply Chain (Open Exchange contest 50)
 Short description: Tap Done on the warehouse floor's list: SCO's issue workflow closes the Issue, Floor Loop's process writes the purchase order into SC_Data, and SCO's scenario-analysis run is resolved with the option picked. Line 1: CrunchCo's Santas run out on 23 Dec unless ordered by 15 Dec.
 Demo URL: https://hk-holiday-rush-supply-ch.fly.dev
-Video: walkthrough of the live app and SCO's own screens (this one goes in the OpenExchange video field); film (1:31)
+Video: walkthrough of the live app and SCO's own screens (this one goes in the OpenExchange video field); film (1:33)
 GitHub: https://github.com/ToukoUrsin/floor-loop (public at submission)
 Ideas Portal link: https://ideas.intersystems.com/ideas/DPI-I-282
 Publish in Package Manager: yes (module.xml; published through the Open Exchange form at submission)
@@ -16,7 +16,7 @@ Long description: the GitHub README (Open Exchange option "Use GitHub README as 
 
 **Live demo:** https://hk-holiday-rush-supply-ch.fly.dev (after a quiet spell the page shows the 09:00 snapshot at once while the IRIS server behind it wakes up, which takes under a minute)
 
-**Videos:** a walkthrough of the live app and SCO's own screens (2:35, the main video) and a film (1:31); both go on YouTube at submission and their links replace this line.
+**Videos:** a walkthrough of the live app and SCO's own screens (3:01, the main video; Touko Ursin opens it in his own voice) and a film (1:33); both go on YouTube at submission and their links replace this line.
 
 ### For judges: three minutes
 
