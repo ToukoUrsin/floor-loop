@@ -119,6 +119,7 @@ The Weather Feed has a **Live** setting. Off (the default) it loads the hourly O
 | First Article on Developer Community | [Wiring SCO scenario analysis into an Issue workflow: what worked and what broke](https://community.intersystems.com/post/wiring-sco-scenario-analysis-issue-workflow-what-worked-and-what-broke) | + |
 | Video on YouTube | A walkthrough (3:01; Touko Ursin opens it in his own voice) of the live app and SCO's own screens: line 1, the Dark Chocolate Santas the plan runs short of, the options SCO's issue analysis gives, the order and Done, what SCO did (the Issue closed, the purchase order in SCO's data API, Message Viewer and Visual Trace) and the plan replayed with the order; then the rest of the list, the store-call backtest, the lot check, the floor sheet and phone, the Workflow inbox and the BI dashboard PDF. And a film (1:33). [Walkthrough](https://youtu.be/wBSn0UPRQt8), [film](https://youtu.be/eu7kFWOjU0c) | + |
 | Implement a Community Idea | [DPI-I-282 PDF reports for IRIS BI](https://ideas.intersystems.com/ideas/DPI-I-282): `/api/floorloop/dashboard.pdf` prints the pivot and KPI widgets of any IRIS BI dashboard, and the report builder on the IRIS BI page puts widgets from any dashboards on your own list and pages and prints it ([above](#community-idea-pdf-reports-for-iris-bi)); built on IRIS BI's own dashboards, not inside DeepSeeWeb as the idea asks | + |
+| Complete the Survey | The contest's SCO participant questionnaire, filled in on 20 Dec 2026 | + |
 
 ## More
 
